@@ -1,6 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { MedicamentoFilters, MedicamentoFormData } from "@/lib/types";
+import type {
+  MedicamentoFilters,
+  MedicamentoFormData,
+  MedicamentoPatchData,
+} from "@/lib/types";
 
 // Lógica de acceso a datos de medicamentos, compartida por las Server
 // Actions (interfaz web) y las rutas de la API REST.
@@ -72,6 +76,20 @@ export function updateMedicamento(id: string, data: MedicamentoFormData) {
   return prisma.medicamento.update({
     where: { id },
     data: toPrismaData(data),
+  });
+}
+
+/** Actualiza solo los campos presentes en `data`. */
+export function patchMedicamento(id: string, data: MedicamentoPatchData) {
+  const { fecha_caducidad, ...resto } = data;
+  return prisma.medicamento.update({
+    where: { id },
+    data: {
+      ...resto,
+      ...(fecha_caducidad !== undefined && {
+        fecha_caducidad: fecha_caducidad ? new Date(fecha_caducidad) : null,
+      }),
+    },
   });
 }
 

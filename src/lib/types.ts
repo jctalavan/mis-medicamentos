@@ -50,6 +50,44 @@ export const medicamentoSchema = z.object({
 
 export type MedicamentoFormData = z.infer<typeof medicamentoSchema>;
 
+/** Texto opcional en un PATCH: "" o null borran el valor. */
+const textoOpcional = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((v) => (v === "" ? null : v));
+
+/**
+ * Actualización parcial (PATCH /api/medicamentos/[id]): solo se modifican
+ * los campos enviados. A diferencia de `medicamentoSchema` (usado en el
+ * formulario y en PUT) no hay valores por defecto, así que un campo ausente
+ * nunca se sobrescribe.
+ */
+export const medicamentoPatchSchema = z
+  .object({
+    nombre: z.string().trim().min(1, "El nombre no puede estar vacío"),
+    principio_activo: textoOpcional,
+    categoria: textoOpcional,
+    fecha_caducidad: z
+      .string()
+      .date("Formato de fecha esperado: AAAA-MM-DD")
+      .nullable(),
+    cantidad: z.number().int().min(0, "La cantidad no puede ser negativa"),
+    unidad: z.string().trim().min(1),
+    dosis: textoOpcional,
+    indicaciones: textoOpcional,
+    notas: textoOpcional,
+    activo: z.boolean(),
+  })
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Debes enviar al menos un campo a modificar",
+  });
+
+export type MedicamentoPatchData = z.infer<typeof medicamentoPatchSchema>;
+
 export const administracionSchema = z.object({
   medicamento_id: z.string().uuid(),
   fecha: z.string().min(1, "La fecha es obligatoria"),

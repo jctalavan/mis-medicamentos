@@ -6,10 +6,11 @@ import {
   readJson,
   validationError,
 } from "@/lib/api-utils";
-import { medicamentoSchema } from "@/lib/types";
+import { medicamentoPatchSchema, medicamentoSchema } from "@/lib/types";
 import {
   deleteMedicamento,
   getMedicamentoById,
+  patchMedicamento,
   updateMedicamento,
 } from "@/lib/services/medicamentos";
 
@@ -31,6 +32,10 @@ export async function GET(request: Request, { params }: Params) {
   }
 }
 
+/**
+ * Reemplazo completo: los campos opcionales que no se envíen quedan vacíos.
+ * Para modificar solo algunos campos usa PATCH.
+ */
 export async function PUT(request: Request, { params }: Params) {
   const authError = validateApiKey(request);
   if (authError) return authError;
@@ -41,6 +46,23 @@ export async function PUT(request: Request, { params }: Params) {
     if (!parsed.success) return validationError(parsed.error);
 
     const medicamento = await updateMedicamento(id, parsed.data);
+    return NextResponse.json(medicamento);
+  } catch (error) {
+    return handleApiError(error, "actualizar medicamento", NOT_FOUND);
+  }
+}
+
+/** Actualización parcial: solo cambia los campos enviados. */
+export async function PATCH(request: Request, { params }: Params) {
+  const authError = validateApiKey(request);
+  if (authError) return authError;
+
+  try {
+    const { id } = await params;
+    const parsed = medicamentoPatchSchema.safeParse(await readJson(request));
+    if (!parsed.success) return validationError(parsed.error);
+
+    const medicamento = await patchMedicamento(id, parsed.data);
     return NextResponse.json(medicamento);
   } catch (error) {
     return handleApiError(error, "actualizar medicamento", NOT_FOUND);

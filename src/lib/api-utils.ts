@@ -8,8 +8,9 @@ export function jsonError(message: string, status: number, extra?: object) {
 }
 
 export function validationError(error: ZodError) {
+  const { formErrors, fieldErrors } = error.flatten();
   return jsonError("Datos inválidos", 400, {
-    details: error.flatten().fieldErrors,
+    details: formErrors.length ? { ...fieldErrors, _: formErrors } : fieldErrors,
   });
 }
 
