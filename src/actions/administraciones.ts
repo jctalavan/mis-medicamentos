@@ -1,14 +1,9 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import * as service from "@/lib/services/administraciones";
 
 export async function getAdministraciones(medicamentoId: string) {
-  const administraciones = await prisma.administracion.findMany({
-    where: { medicamento_id: medicamentoId },
-    orderBy: { fecha: "desc" },
-  });
-
-  return administraciones;
+  return service.listAdministraciones(medicamentoId);
 }
 
 export async function createAdministracion(data: {
@@ -16,19 +11,9 @@ export async function createAdministracion(data: {
   fecha: string;
   notas?: string;
 }) {
-  const administracion = await prisma.administracion.create({
-    data: {
-      medicamento_id: data.medicamento_id,
-      fecha: new Date(data.fecha),
-      notas: data.notas || null,
-    },
-  });
-
-  return administracion;
+  return service.createAdministracion({ ...data, notas: data.notas ?? "" });
 }
 
 export async function deleteAdministracion(id: string) {
-  await prisma.administracion.delete({
-    where: { id },
-  });
+  await service.deleteAdministracion(id);
 }

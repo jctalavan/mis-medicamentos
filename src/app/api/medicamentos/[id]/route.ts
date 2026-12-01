@@ -1,121 +1,61 @@
 import { NextResponse } from "next/server";
 import { validateApiKey } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
+import {
+  handleApiError,
+  jsonError,
+  readJson,
+  validationError,
+} from "@/lib/api-utils";
 import { medicamentoSchema } from "@/lib/types";
-import { Prisma } from "@prisma/client";
+import {
+  deleteMedicamento,
+  getMedicamentoById,
+  updateMedicamento,
+} from "@/lib/services/medicamentos";
 
-function isPrismaNotFound(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025";
-}
+type Params = { params: Promise<{ id: string }> };
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+const NOT_FOUND = "Medicamento no encontrado";
+
+export async function GET(request: Request, { params }: Params) {
   const authError = validateApiKey(request);
   if (authError) return authError;
 
   try {
     const { id } = await params;
-    const medicamento = await prisma.medicamento.findUnique({
-      where: { id },
-    });
-
-    if (!medicamento) {
-      return NextResponse.json(
-        { error: "Medicamento no encontrado" },
-        { status: 404 }
-      );
-    }
-
+    const medicamento = await getMedicamentoById(id);
+    if (!medicamento) return jsonError(NOT_FOUND, 404);
     return NextResponse.json(medicamento);
   } catch (error) {
-    console.error("Error al obtener medicamento:", error);
-    return NextResponse.json(
-      { error: "Error al obtener medicamento" },
-      { status: 500 }
-    );
+    return handleApiError(error, "obtener medicamento", NOT_FOUND);
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: Request, { params }: Params) {
   const authError = validateApiKey(request);
   if (authError) return authError;
 
   try {
     const { id } = await params;
-    const body = await request.json();
-    const parsed = medicamentoSchema.safeParse(body);
+    const parsed = medicamentoSchema.safeParse(await readJson(request));
+    if (!parsed.success) return validationError(parsed.error);
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.flatten().fieldErrors },
-        { status: 400 }
-      );
-    }
-
-    const data = parsed.data;
-    const medicamento = await prisma.medicamento.update({
-      where: { id },
-      data: {
-        nombre: data.nombre,
-        principio_activo: data.principio_activo || null,
-        categoria: data.categoria || null,
-        fecha_caducidad: data.fecha_caducidad
-          ? new Date(data.fecha_caducidad)
-          : null,
-        cantidad: data.cantidad,
-        unidad: data.unidad,
-        dosis: data.dosis || null,
-        indicaciones: data.indicaciones || null,
-        notas: data.notas || null,
-      },
-    });
-
+    const medicamento = await updateMedicamento(id, parsed.data);
     return NextResponse.json(medicamento);
   } catch (error) {
-    if (isPrismaNotFound(error)) {
-      return NextResponse.json(
-        { error: "Medicamento no encontrado" },
-        { status: 404 }
-      );
-    }
-    console.error("Error al actualizar medicamento:", error);
-    return NextResponse.json(
-      { error: "Error al actualizar medicamento" },
-      { status: 500 }
-    );
+    return handleApiError(error, "actualizar medicamento", NOT_FOUND);
   }
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(request: Request, { params }: Params) {
   const authError = validateApiKey(request);
   if (authError) return authError;
 
   try {
     const { id } = await params;
-    await prisma.medicamento.delete({
-      where: { id },
-    });
-
+    await deleteMedicamento(id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    if (isPrismaNotFound(error)) {
-      return NextResponse.json(
-        { error: "Medicamento no encontrado" },
-        { status: 404 }
-      );
-    }
-    console.error("Error al eliminar medicamento:", error);
-    return NextResponse.json(
-      { error: "Error al eliminar medicamento" },
-      { status: 500 }
-    );
+    return handleApiError(error, "eliminar medicamento", NOT_FOUND);
   }
 }
