@@ -42,6 +42,10 @@ export async function POST(request: Request) {
     const administracion = await createAdministracion(parsed.data);
     return NextResponse.json(administracion, { status: 201 });
   } catch (error) {
-    return handleApiError(error, "crear administración");
+    return handleApiError(
+      error,
+      "crear administración",
+      "Medicamento no encontrado",
+    );
   }
 }

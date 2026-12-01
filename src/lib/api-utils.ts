@@ -26,6 +26,12 @@ export async function readJson(request: Request): Promise<unknown | null> {
 /**
  * Traduce errores conocidos de Prisma a respuestas HTTP y registra el resto
  * como 500.
+ *
+ * - P2025: el registro a modificar/borrar no existe -> 404.
+ * - P2003: falla una clave foránea (p. ej. una toma de un medicamento que
+ *   no existe) -> 404 con el mismo mensaje.
+ * - P2007: valor con formato inválido para la columna (p. ej. un id que no
+ *   es un UUID) -> 400.
  */
 export function handleApiError(
   error: unknown,
@@ -33,7 +39,13 @@ export function handleApiError(
   notFoundMessage = "Recurso no encontrado",
 ) {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2025") return jsonError(notFoundMessage, 404);
+    switch (error.code) {
+      case "P2025":
+      case "P2003":
+        return jsonError(notFoundMessage, 404);
+      case "P2007":
+        return jsonError("Identificador con formato inválido (se espera un UUID)", 400);
+    }
   }
   console.error(`Error al ${context}:`, error);
   return jsonError(`Error al ${context}`, 500);

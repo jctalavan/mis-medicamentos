@@ -89,8 +89,13 @@ export const medicamentoPatchSchema = z
 export type MedicamentoPatchData = z.infer<typeof medicamentoPatchSchema>;
 
 export const administracionSchema = z.object({
-  medicamento_id: z.string().uuid(),
-  fecha: z.string().min(1, "La fecha es obligatoria"),
+  medicamento_id: z.string().uuid("medicamento_id debe ser un UUID"),
+  fecha: z
+    .string()
+    .min(1, "La fecha es obligatoria")
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), {
+      message: "Fecha inválida. Usa formato ISO 8601, p. ej. 2026-12-01T09:00",
+    }),
   notas: z.string().optional().default(""),
 });
 
