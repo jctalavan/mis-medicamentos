@@ -97,9 +97,16 @@ export const administracionSchema = z.object({
       message: "Fecha inválida. Usa formato ISO 8601, p. ej. 2026-12-01T09:00",
     }),
   notas: z.string().optional().default(""),
+  cantidad: z.coerce
+    .number()
+    .int("La cantidad debe ser un número entero")
+    .min(1, "La cantidad mínima es 1")
+    .default(1),
+  descontar_stock: z.boolean().default(true),
 });
 
 export type AdministracionFormData = z.infer<typeof administracionSchema>;
+export type AdministracionInput = z.input<typeof administracionSchema>;
 
 // ─── Filtros ───────────────────────────────────────────────────
 

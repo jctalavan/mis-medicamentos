@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -26,9 +27,11 @@ import { Plus, Trash2, Clock, Loader2 } from "lucide-react";
 
 interface HistorialProps {
   medicamentoId: string;
+  /** Unidad del medicamento, para mostrar "2 comprimidos" en vez de "2" */
+  unidad?: string;
 }
 
-export function Historial({ medicamentoId }: HistorialProps) {
+export function Historial({ medicamentoId, unidad = "unidades" }: HistorialProps) {
   const { data: administraciones, isLoading } =
     useAdministraciones(medicamentoId);
   const createMutation = useCreateAdministracion();
@@ -37,6 +40,9 @@ export function Historial({ medicamentoId }: HistorialProps) {
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("");
   const [notas, setNotas] = useState("");
+  const [cantidad, setCantidad] = useState("1");
+  const [descontarStock, setDescontarStock] = useState(true);
+  const cantidadValida = Number.isInteger(Number(cantidad)) && Number(cantidad) >= 1;
 
   const handleSubmit = () => {
     if (!fecha) return;
@@ -50,6 +56,8 @@ export function Historial({ medicamentoId }: HistorialProps) {
         medicamento_id: medicamentoId,
         fecha: fechaCompleta,
         notas,
+        cantidad: Number(cantidad),
+        descontar_stock: descontarStock,
       },
       {
         onSuccess: () => {
@@ -57,13 +65,19 @@ export function Historial({ medicamentoId }: HistorialProps) {
           setFecha("");
           setHora("");
           setNotas("");
+          setCantidad("1");
+          setDescontarStock(true);
         },
       },
     );
   };
 
   const handleDelete = (id: string) => {
-    if (confirm("¿Eliminar este registro?")) {
+    if (
+      confirm(
+        "¿Eliminar este registro? Si se descontó stock, se devolverá al medicamento.",
+      )
+    ) {
       deleteMutation.mutate({ id, medicamentoId });
     }
   };
@@ -111,6 +125,27 @@ export function Historial({ medicamentoId }: HistorialProps) {
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div className="space-y-2">
+                  <Label htmlFor="admin-cantidad">Cantidad ({unidad})</Label>
+                  <Input
+                    id="admin-cantidad"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={cantidad}
+                    onChange={(e) => setCantidad(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center gap-2 pb-2">
+                  <Switch
+                    id="admin-descontar"
+                    checked={descontarStock}
+                    onCheckedChange={setDescontarStock}
+                  />
+                  <Label htmlFor="admin-descontar">Descontar del stock</Label>
+                </div>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="admin-notas">Notas</Label>
                 <Textarea
@@ -127,7 +162,7 @@ export function Historial({ medicamentoId }: HistorialProps) {
               </Button>
               <Button
                 onClick={handleSubmit}
-                disabled={!fecha || createMutation.isPending}
+                disabled={!fecha || !cantidadValida || createMutation.isPending}
               >
                 {createMutation.isPending && (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -159,6 +194,12 @@ export function Historial({ medicamentoId }: HistorialProps) {
                     {format(admin.fecha, "dd 'de' MMMM 'de' yyyy, HH:mm", {
                       locale: es,
                     })}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {admin.cantidad} {unidad}
+                    {admin.stock_descontado > 0
+                      ? ` · ${admin.stock_descontado} descontado${admin.stock_descontado === 1 ? "" : "s"} del stock`
+                      : " · sin descontar del stock"}
                   </p>
                   {admin.notas && (
                     <p className="text-xs text-muted-foreground mt-1">

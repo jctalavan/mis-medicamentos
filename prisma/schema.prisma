@@ -34,6 +34,11 @@ model Administracion {
   id              String      @id @default(uuid()) @db.Uuid
   medicamento_id  String      @db.Uuid
   fecha           DateTime    @db.Timestamptz()
+  /// Unidades tomadas (en la unidad del medicamento)
+  cantidad        Int         @default(1)
+  /// Unidades realmente restadas del stock al registrar la toma (0 si no se
+  /// descontó). Se devuelven al stock si se borra la toma.
+  stock_descontado Int        @default(0)
   notas           String?
   created_at      DateTime    @default(now()) @db.Timestamptz()
 

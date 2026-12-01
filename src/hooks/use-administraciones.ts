@@ -6,6 +6,7 @@ import {
   createAdministracion,
   deleteAdministracion,
 } from "@/actions/administraciones";
+import type { AdministracionInput } from "@/lib/types";
 
 export function useAdministraciones(medicamentoId: string) {
   return useQuery({
@@ -15,16 +16,26 @@ export function useAdministraciones(medicamentoId: string) {
   });
 }
 
+/**
+ * Registrar o borrar una toma puede cambiar el stock, así que además del
+ * historial se invalidan el medicamento y los listados.
+ */
+function invalidateAfterToma(
+  queryClient: ReturnType<typeof useQueryClient>,
+  medicamentoId: string,
+) {
+  queryClient.invalidateQueries({ queryKey: ["administraciones", medicamentoId] });
+  queryClient.invalidateQueries({ queryKey: ["medicamento", medicamentoId] });
+  queryClient.invalidateQueries({ queryKey: ["medicamentos"] });
+}
+
 export function useCreateAdministracion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: { medicamento_id: string; fecha: string; notas?: string }) =>
-      createAdministracion(data),
+    mutationFn: (data: AdministracionInput) => createAdministracion(data),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: ["administraciones", variables.medicamento_id],
-      });
+      invalidateAfterToma(queryClient, variables.medicamento_id);
     },
   });
 }
@@ -36,9 +47,7 @@ export function useDeleteAdministracion() {
     mutationFn: ({ id, medicamentoId }: { id: string; medicamentoId: string }) =>
       deleteAdministracion(id).then(() => medicamentoId),
     onSuccess: (medicamentoId) => {
-      queryClient.invalidateQueries({
-        queryKey: ["administraciones", medicamentoId],
-      });
+      invalidateAfterToma(queryClient, medicamentoId);
     },
   });
 }

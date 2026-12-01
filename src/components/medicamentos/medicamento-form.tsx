@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,13 @@ export function MedicamentoForm({
       notas: defaultValues?.notas ?? "",
     },
   });
+
+  // El stock cambia al registrar/borrar tomas en el historial: sincroniza el
+  // campo para no sobrescribirlo con un valor antiguo al guardar.
+  const cantidadActual = defaultValues?.cantidad;
+  useEffect(() => {
+    if (cantidadActual !== undefined) setValue("cantidad", cantidadActual);
+  }, [cantidadActual, setValue]);
 
   const categoriaValue = watch("categoria");
   const unidadValue = watch("unidad");
