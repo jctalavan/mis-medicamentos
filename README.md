@@ -18,14 +18,16 @@ npm run dev                   # http://localhost:3000
 | Variable | Uso |
 |---|---|
 | `DATABASE_URL` | Conexión a PostgreSQL. |
-| `API_KEY` | Clave para la API REST (`/api/*`). Sin ella la API responde 500. |
+| `API_KEY` | Clave para la API REST y el servidor MCP (`/api/*`). Sin ella responden 500. |
+| `TZ` | Opcional. Zona horaria del servidor (p. ej. `Europe/Madrid`); afecta a cómo el servidor MCP interpreta y muestra las horas de las tomas. |
 | `APP_USER`, `APP_PASSWORD` | HTTP Basic Auth de la interfaz web. Obligatorias en producción (sin ellas la web responde 500); en desarrollo, si faltan, la web queda abierta. |
 
 ## Estructura
 
 - `src/app/` páginas (App Router) y rutas de la API en `src/app/api/`.
 - `src/actions/` Server Actions que usa la interfaz web.
-- `src/lib/services/` lógica de datos compartida por las Server Actions y la API.
+- `src/lib/services/` lógica de datos compartida por las Server Actions, la API y el servidor MCP.
+- `src/lib/mcp/` servidor MCP: herramientas (`tools/`) y esquemas Zod propios.
 - `src/lib/types.ts` esquemas Zod de validación.
 - `src/middleware.ts` autenticación de la interfaz web.
 
@@ -95,3 +97,107 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
   -d '{"medicamento_id":"…","fecha":"2026-12-01T09:00"}' \
   http://localhost:3000/api/administraciones
 ```
+
+## Servidor MCP
+
+La app expone un servidor [MCP](https://modelcontextprotocol.io) en
+`/api/mcp` para que un asistente (Claude, un modelo local…) consulte y
+actualice el botiquín.
+
+- **Transporte:** Streamable HTTP, sin estado: cada petición es un `POST`
+  independiente que se responde con JSON (sin sesiones ni SSE; `GET` y
+  `DELETE` devuelven 405).
+- **Autenticación:** la misma `API_KEY` que la API REST, en `X-API-Key` o
+  `Authorization: Bearer`. No hay OAuth.
+
+### Herramientas
+
+| Herramienta | Qué hace |
+|---|---|
+| `buscar_medicamentos` | Lista medicamentos por parte del nombre y/o categoría. Por defecto sin caducados ni ocultos. Sirve para obtener el `id` que piden las demás. |
+| `ver_medicamento` | Ficha completa de un medicamento y sus 5 últimas tomas. |
+| `crear_medicamento` | Crea un medicamento (`nombre` obligatorio). Avisa si ya hay otro con el mismo nombre. |
+| `actualizar_medicamento` | Actualización parcial, como el `PATCH`: solo cambia lo enviado, `null` borra, `activo: false` oculta. |
+| `registrar_toma` | Apunta una toma (fecha por defecto: ahora) y descuenta stock. Devuelve el stock restante. |
+| `historial_tomas` | Tomas de un medicamento o de todos, con `desde`/`hasta` (AAAA-MM-DD) y `limite`. |
+| `proximos_a_caducar` | Caducan en los próximos `dias` (30 por defecto) e incluye los ya caducados, con `dias_restantes` y `estado`. |
+
+No hay herramientas de borrado: para retirar un medicamento se oculta
+(`activo: false`); borrar sigue siendo posible desde la web o la API REST.
+
+Diferencias con la API REST, pensadas para modelos pequeños:
+
+- El stock del medicamento se llama `stock` (en REST, `cantidad`), para no
+  confundirlo con la `cantidad` de una toma. En `actualizar_medicamento`,
+  `stock` es el total nuevo, no un incremento.
+- Validación estricta: se rechazan parámetros desconocidos, `categoria` y
+  `unidad` solo admiten los valores de `CATEGORIAS`/`UNIDADES`, no se
+  convierten tipos (`"5"` no vale por `5`, ni `"true"` por `true`) y las
+  fechas tienen que existir en el calendario. Los errores, en español,
+  dicen qué campo falla y qué valores se admiten, para que el modelo
+  corrija la llamada.
+- Las respuestas son JSON compacto, sin campos internos. Las fechas y horas
+  van en la zona horaria del servidor con su desfase
+  (`2026-12-01T09:00:00+01:00`).
+
+Las horas sin zona (`2026-12-01T09:00`) se interpretan en la zona horaria
+del servidor. Si corre en un contenedor (normalmente UTC), define la
+variable `TZ`, p. ej. `TZ=Europe/Madrid`.
+
+### Conectar un cliente
+
+URL: `http://localhost:3000/api/mcp` en desarrollo o
+`https://<tu-dominio>/api/mcp` en producción. Fuera de tu red, úsalo solo
+detrás de HTTPS, porque la API key viaja en una cabecera.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http mis-medicamentos http://localhost:3000/api/mcp \
+  --header "X-API-Key: $API_KEY"
+```
+
+Clientes que se configuran con JSON (`mcp.json` de LM Studio, Cursor, etc.):
+
+```json
+{
+  "mcpServers": {
+    "mis-medicamentos": {
+      "url": "http://localhost:3000/api/mcp",
+      "headers": { "Authorization": "Bearer <API_KEY>" }
+    }
+  }
+}
+```
+
+Clientes que solo admiten servidores por stdio, a través de `mcp-remote`:
+
+```json
+{
+  "mcpServers": {
+    "mis-medicamentos": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote", "http://localhost:3000/api/mcp",
+        "--header", "Authorization: Bearer <API_KEY>"
+      ]
+    }
+  }
+}
+```
+
+Prueba rápida con `curl`:
+
+```bash
+curl -X POST http://localhost:3000/api/mcp \
+  -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"proximos_a_caducar","arguments":{}}}'
+```
+
+Con modelos locales pequeños ayuda dar en el prompt de sistema el flujo
+básico: buscar primero con `buscar_medicamentos` para obtener el `id` y
+preguntar al usuario si hay varios candidatos. El servidor ya envía estas
+pautas en sus `instructions`, pero no todos los clientes las pasan al
+modelo.
