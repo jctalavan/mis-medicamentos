@@ -11,6 +11,35 @@ export function listAdministraciones(medicamentoId: string) {
   });
 }
 
+export interface HistorialTomasFilters {
+  /** Solo las tomas de este medicamento; si falta, de todos. */
+  medicamentoId?: string;
+  /** Tomas con fecha >= desde. */
+  desde?: Date;
+  /** Tomas con fecha < hasta. */
+  hasta?: Date;
+  /** Número máximo de tomas a devolver. */
+  limite: number;
+}
+
+/**
+ * Historial de tomas, más reciente primero, con el nombre y la unidad del
+ * medicamento para que se entienda sin consultar nada más.
+ */
+export function listHistorialTomas(filters: HistorialTomasFilters) {
+  const fecha =
+    filters.desde || filters.hasta
+      ? { gte: filters.desde, lt: filters.hasta }
+      : undefined;
+
+  return prisma.administracion.findMany({
+    where: { medicamento_id: filters.medicamentoId, fecha },
+    orderBy: { fecha: "desc" },
+    take: filters.limite,
+    include: { medicamento: { select: { nombre: true, unidad: true } } },
+  });
+}
+
 /**
  * Registra una toma y, si `descontar_stock` es true, resta `cantidad` del
  * stock del medicamento (sin bajar de 0). Lo realmente descontado se guarda

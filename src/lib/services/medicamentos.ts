@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { format } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import type {
   MedicamentoFilters,
@@ -59,6 +60,42 @@ export function listMedicamentos(filters: Partial<MedicamentoFilters> = {}) {
   return prisma.medicamento.findMany({
     where: buildWhere(filters),
     orderBy: { nombre: "asc" },
+  });
+}
+
+export interface ProximosACaducarFilters {
+  /** Fecha de hoy en formato AAAA-MM-DD (la del servidor si se omite). */
+  hoy?: string;
+  /** Ventana en días a partir de hoy (incluida la fecha límite). */
+  dias: number;
+  /** Incluir también los que ya han caducado. */
+  incluirCaducados: boolean;
+  /** Incluir los medicamentos ocultos (activo = false). */
+  incluirOcultos: boolean;
+}
+
+/**
+ * Medicamentos cuya caducidad cae en los próximos `dias` días (y, si se
+ * pide, los ya caducados), ordenados de la caducidad más cercana a la más
+ * lejana. Los que no tienen fecha de caducidad nunca aparecen.
+ *
+ * `fecha_caducidad` es una columna DATE que Prisma maneja como medianoche
+ * UTC, así que se compara contra fechas construidas igual.
+ */
+export function listProximosACaducar(filters: ProximosACaducarFilters) {
+  const hoy = new Date(filters.hoy ?? format(new Date(), "yyyy-MM-dd"));
+  const limite = new Date(hoy);
+  limite.setUTCDate(limite.getUTCDate() + filters.dias);
+
+  return prisma.medicamento.findMany({
+    where: {
+      fecha_caducidad: {
+        ...(filters.incluirCaducados ? {} : { gte: hoy }),
+        lte: limite,
+      },
+      ...(filters.incluirOcultos ? {} : { activo: true }),
+    },
+    orderBy: [{ fecha_caducidad: "asc" }, { nombre: "asc" }],
   });
 }
 
