@@ -73,16 +73,30 @@ export const unidad = z
 export const fechaDia = () =>
   z.string().date("Fecha no válida. Formato esperado: AAAA-MM-DD");
 
+const FECHA_HORA_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/** Comprueba que el día existe (Date convierte 30 de febrero en 2 de marzo). */
+function esFechaHoraReal(v: string): boolean {
+  const m = FECHA_HORA_RE.exec(v);
+  if (!m) return true; // ya lo informa el regex
+  const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    d.getUTCMonth() === mes - 1 &&
+    d.getUTCDate() === dia &&
+    !Number.isNaN(new Date(v).getTime())
+  );
+}
+
 /** Fecha y hora ISO 8601 con al menos horas y minutos. */
 export const fechaHora = z
   .string()
   .regex(
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/,
+    FECHA_HORA_RE,
     "Fecha y hora no válidas. Formato esperado: AAAA-MM-DDTHH:MM, p. ej. 2026-12-01T09:00",
   )
-  .refine((v) => !Number.isNaN(new Date(v).getTime()), {
-    message: "Fecha y hora inexistentes",
-  });
+  .refine(esFechaHoraReal, { message: "Esa fecha u hora no existe" });
 
 export const texto = (max: number) =>
   z.string().trim().max(max, `Máximo ${max} caracteres`);
