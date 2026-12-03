@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   createMedicamento,
   getMedicamentoById,

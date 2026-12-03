@@ -1,70 +1,34 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { validateApiKey } from "@/lib/api-auth";
 import { createMcpServer } from "@/lib/mcp/server";
 
 /**
  * Servidor MCP (transporte Streamable HTTP) en /api/mcp.
  *
- * Funciona sin estado: cada POST crea su propio servidor y transporte, sin
- * sesiones ni streams SSE, y responde con JSON. Encaja con un despliegue
- * serverless o con varias instancias y no necesita memoria compartida.
+ * `createMcpHandler` (SDK v2) crea un servidor por petición con la factoría:
+ * - Clientes con la revisión 2026-07-28 del protocolo: sin estado por
+ *   diseño (cada petición lleva su propio sobre).
+ * - Clientes con revisiones 2025: modo "stateless" heredado, sin sesiones;
+ *   GET y DELETE responden 405.
+ *
+ * Las herramientas no emiten progreso ni notificaciones intermedias, así
+ * que en la práctica las respuestas son un único mensaje JSON (o un evento
+ * SSE con ese mensaje, según lo que acepte el cliente).
  *
  * Autenticación: la misma API key que la API REST (X-API-Key o
- * Authorization: Bearer).
+ * Authorization: Bearer), comprobada antes de entregar la petición al SDK.
  */
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
+const handler = createMcpHandler(() => createMcpServer(), {
+  onerror: (error) => console.error("[mcp]", error),
+});
+
+async function handle(request: Request) {
   const authError = validateApiKey(request);
   if (authError) return authError;
-
-  const server = createMcpServer();
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-
-  try {
-    await server.connect(transport);
-    // Con enableJsonResponse la respuesta ya está completa al resolverse,
-    // así que se puede cerrar el servidor justo después.
-    return await transport.handleRequest(request);
-  } catch (error) {
-    console.error("[mcp] Error al atender la petición:", error);
-    return Response.json(
-      {
-        jsonrpc: "2.0",
-        error: { code: -32603, message: "Error interno del servidor" },
-        id: null,
-      },
-      { status: 500 },
-    );
-  } finally {
-    await server.close();
-  }
+  return handler.fetch(request);
 }
 
-// Sin sesiones no hay stream SSE que abrir (GET) ni sesión que cerrar
-// (DELETE). La especificación permite responder 405 en ambos casos.
-function methodNotAllowed(request: Request) {
-  const authError = validateApiKey(request);
-  if (authError) return authError;
-
-  return Response.json(
-    {
-      jsonrpc: "2.0",
-      error: { code: -32000, message: "Método no permitido: usa POST." },
-      id: null,
-    },
-    { status: 405, headers: { Allow: "POST" } },
-  );
-}
-
-export function GET(request: Request) {
-  return methodNotAllowed(request);
-}
-
-export function DELETE(request: Request) {
-  return methodNotAllowed(request);
-}
+export { handle as GET, handle as POST, handle as DELETE };

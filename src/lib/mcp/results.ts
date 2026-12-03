@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { formatISO } from "date-fns";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Administracion, Medicamento } from "@/lib/types";
 
 // Resultados de las herramientas MCP: JSON compacto y sin campos internos,

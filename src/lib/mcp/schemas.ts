@@ -67,9 +67,16 @@ export const unidad = () =>
       `Unidad en la que se cuenta el stock. Uno de: ${UNIDAD_VALUES.join(", ")}`,
     );
 
-/** Fecha de calendario AAAA-MM-DD (valida también que exista, p. ej. no 2026-02-30). */
+/**
+ * Fecha de calendario AAAA-MM-DD (valida también que exista, p. ej. no
+ * 2026-02-30). En el JSON Schema se anuncia un patrón simple en lugar del
+ * que genera zod (con la lógica de bisiestos), que es ilegible para un
+ * modelo y caro de convertir en gramática (llama.cpp).
+ */
 export const fechaDia = () =>
-  z.iso.date({ error: "Fecha no válida. Formato esperado: AAAA-MM-DD" });
+  z.iso
+    .date({ error: "Fecha no válida. Formato esperado: AAAA-MM-DD" })
+    .meta({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
 
 const FECHA_HORA_RE =
   /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
