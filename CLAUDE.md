@@ -227,10 +227,21 @@ Para el protocolo 2026-07-28 usa el cliente oficial
 `@modelcontextprotocol/client` con
 `versionNegotiation: { mode: { pin: "2026-07-28" } }`.
 
+## Dependencias
+
+- `npm audit` debe dar 0 vulnerabilidades. Revísalo al tocar
+  dependencias; prefiere `npm audit fix` sin `--force` (no cambia de
+  versión mayor).
+- `prisma`, `@prisma/client` y `@prisma/adapter-pg` van **siempre en la
+  misma versión** (`npm audit fix` puede subir solo el CLI); después,
+  `npx prisma generate`.
+- `overrides` en `package.json`, porque las dependencias fijan una versión
+  exacta vulnerable: `postcss` dentro de `next` 15 (fija 8.4.31) y
+  `effect` dentro de `@prisma/config` (fija 3.20.0). Se fuerzan versiones
+  corregidas de la misma serie. Al actualizar Next o Prisma, comprueba con
+  `npm ls postcss effect` si siguen haciendo falta y quítalos si no.
+
 ## Pendiente
 
-- `npm audit` marca vulnerabilidades en dependencias de Next y Prisma
-  (no introducidas por el trabajo del MCP); revisar al actualizar.
-- Ramas remotas antiguas con nombre autogenerado (`ccr-…`,
-  `copilot/…`): ya integradas o abandonadas; borrarlas si el usuario lo
-  confirma.
+- Pasar a Next 16 (versión mayor): permitiría quitar el `override` de
+  `postcss` (ver "Dependencias"). Solo si el usuario lo pide.
