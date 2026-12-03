@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { CodigoLeido } from "@/lib/cima/codigos";
-import type { FichaCima } from "@/lib/cima/ficha";
+import { avisosFicha, type FichaCima } from "@/lib/cima/ficha";
 import { trocear } from "@/lib/cima/texto";
 import {
   buscarEnCima,
@@ -39,24 +39,6 @@ function errorCima(error: unknown, contexto: string) {
   return handleToolError(error, contexto, NOT_FOUND);
 }
 
-/** Avisos importantes de la ficha, en frases cortas. */
-function avisos(f: FichaCima): string[] {
-  const lista: string[] = [];
-  if (f.estado !== "autorizado") {
-    lista.push(`Medicamento ${f.estado} por la AEMPS: no debería usarse.`);
-  }
-  if (!f.comercializado) lista.push("No se comercializa actualmente.");
-  if (f.problemas_suministro) lista.push("Tiene problemas de suministro.");
-  if (f.receta) lista.push("Necesita receta médica.");
-  if (f.afecta_conduccion) {
-    lista.push("Puede afectar a la capacidad de conducir.");
-  }
-  if (f.seguimiento_adicional) {
-    lista.push("Sujeto a seguimiento adicional (triángulo negro).");
-  }
-  return lista;
-}
-
 /** Ficha compacta para el modelo + datos listos para crear_medicamento. */
 async function respuestaFicha(ficha: FichaCima, codigo?: CodigoLeido) {
   const s = ficha.sugerencia;
@@ -74,7 +56,7 @@ async function respuestaFicha(ficha: FichaCima, codigo?: CodigoLeido) {
   );
 
   const enBotiquin = await listEnBotiquin(ficha);
-  const lista = avisos(ficha);
+  const lista = avisosFicha(ficha).map((a) => a.texto);
   const pasos = [
     enBotiquin.length > 0
       ? "Ya hay en el botiquín medicamentos iguales o parecidos (en_botiquin). Pregunta al usuario si es otra caja " +

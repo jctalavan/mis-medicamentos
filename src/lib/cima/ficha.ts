@@ -448,3 +448,40 @@ export function resultadoBusqueda(m: CimaMedicamento): ResultadoBusquedaCima {
     problemas_suministro: m.psum === true,
   };
 }
+
+export interface AvisoCima {
+  texto: string;
+  /** Grave: anulado/suspendido o problemas de suministro. */
+  grave: boolean;
+}
+
+/** Avisos importantes de la ficha, en frases cortas. */
+export function avisosFicha(f: FichaCima): AvisoCima[] {
+  const avisos: AvisoCima[] = [];
+  if (f.estado !== "autorizado") {
+    avisos.push({
+      texto: `Medicamento ${f.estado} por la AEMPS: no debería usarse.`,
+      grave: true,
+    });
+  }
+  if (f.problemas_suministro) {
+    avisos.push({ texto: "Tiene problemas de suministro.", grave: true });
+  }
+  if (!f.comercializado) {
+    avisos.push({ texto: "No se comercializa actualmente.", grave: false });
+  }
+  if (f.receta) avisos.push({ texto: "Necesita receta médica.", grave: false });
+  if (f.afecta_conduccion) {
+    avisos.push({
+      texto: "Puede afectar a la capacidad de conducir.",
+      grave: false,
+    });
+  }
+  if (f.seguimiento_adicional) {
+    avisos.push({
+      texto: "Sujeto a seguimiento adicional (triángulo negro).",
+      grave: false,
+    });
+  }
+  return avisos;
+}
