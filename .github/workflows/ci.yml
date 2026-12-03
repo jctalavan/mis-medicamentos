@@ -1,0 +1,35 @@
+name: CI
+
+# Comprobaciones de CLAUDE.md en cada push y PR: tipos, lint, tests (los de
+# base de datos arrancan su propio PostgreSQL en Docker, que el runner
+# ubuntu-latest ya trae) y build.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  comprobaciones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Solo para que prisma.config.ts y el build tengan un valor; los tests
+      # de base de datos usan su propio contenedor (tests/setup/db-global.ts).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/no-se-usa
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npx eslint src tests
+      - run: npm test
+      - run: npx next build

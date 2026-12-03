@@ -48,6 +48,7 @@ src/
   lib/api-utils.ts   jsonError, validationError, handleApiError (Prisma→HTTP)
   middleware.ts      Basic Auth de la web (excluye /api)
 prisma/              schema y migraciones
+tests/               Vitest (ver "Tests")
 ```
 
 - Lógica nueva de datos → `src/lib/services/`; las rutas, acciones y
@@ -120,13 +121,46 @@ nuevas.
   `git -c user.name=Claude -c user.email=noreply@anthropic.com commit …`
   (igual que los de la sesión móvil). No cambies su configuración global.
 
+## Tests
+
+Vitest 5 (`vitest.config.mts`, alias `@` → `src`, `TZ=Europe/Madrid` fijo
+para que las horas sean deterministas). Tres proyectos:
+
+| Proyecto | Ficheros | Qué cubre |
+|---|---|---|
+| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`). |
+| `ui` (jsdom) | `tests/ui/*.test.tsx` | Componentes, páginas, hooks y proveedor, con las Server Actions y `next/navigation` simulados. |
+| `db` (node) | `tests/db/*.test.ts` | Servicios, API REST de extremo a extremo y servidor MCP (llamadas JSON-RPC a la ruta `/api/mcp`) contra PostgreSQL. |
+
+- `npm test` (todo), `npm run test:unit` (unit + ui, sin Docker),
+  `npm run test:db`, `npm run test:watch`.
+- Proyecto `db`: `tests/setup/db-global.ts` arranca `postgres:16-alpine` en
+  Docker (puerto 55433) y aplica las migraciones, salvo que exista
+  `TEST_DATABASE_URL`; **nunca usa `DATABASE_URL`**. `tests/setup/db.ts`
+  vacía las tablas antes de cada test; los ficheros se ejecutan de uno en
+  uno.
+- Ayudas en `tests/helpers/`: `datos.ts` (objetos de ejemplo, errores de
+  Prisma), `api.ts` (peticiones a los handlers), `db.ts` (insertar datos,
+  `dia(n)` relativo a hoy), `mcp.ts` (`ok()`/`error()` para llamar a una
+  herramienta), `ui.tsx` (`renderConQuery`, `fijarAhora`).
+- Fechas: en `db` usa días relativos (`dia(n)`) o pasa `hoy` a los
+  servicios que lo admiten; en `ui`, `fijarAhora()` (solo falsea `Date`).
+  En jsdom, los `<input type="date">` se rellenan con `fireEvent.change`.
+- CI: `.github/workflows/ci.yml` (push a `main` y PR) ejecuta `tsc`,
+  `eslint src tests`, `npm test` y `next build` en Node 24. Si añades una
+  comprobación aquí, añádela también allí.
+- Funcionalidad nueva → tests en el proyecto que corresponda. Los casos de
+  `similitud` verificados con el usuario están en
+  `tests/unit/similitud.test.ts`: añade ahí los nuevos.
+
 ## Comprobaciones
 
-No hay tests automáticos todavía (ver Pendiente). Antes de cada commit:
+Antes de cada commit:
 
 ```bash
+npm test                  # o test:unit si no hay Docker
 npx tsc --noEmit
-npx eslint src            # "npm run lint" usa next lint
+npx eslint src tests      # "npm run lint" usa next lint
 npx prettier@3 --write <ficheros nuevos o tocados>   # no hay config; no reformatees ficheros ajenos al cambio
 npx next build            # antes de integrar en main
 ```
@@ -155,20 +189,6 @@ Para el protocolo 2026-07-28 usa el cliente oficial
 
 ## Pendiente
 
-- **Tests con Vitest** (siguiente tarea acordada). Prioridad:
-  1. `lib/similitud.ts`. Casos ya verificados a mano que deben quedar como
-     tests: probable → "Ibuprofeno 600" / "Ibuprofeno 600 mg 20
-     comprimidos", "ibuprofeno cinfa 600mg EFG", "Ibuprufeno 600",
-     "Paracetamol 1g" / "Paracetamol 1000 mg", "Vitamina D3 1000 UI" /
-     "vitamina d3", "Omeprazol 20" / "Omeprazol Normon 20 mg 28 cápsulas",
-     "Paracet" / "Paracetamol"; posible → "Ibuprofeno 400" / "Ibuprofeno
-     600 mg", "Espidifen" (pa ibuprofeno) / "Dalsy" (pa ibuprofeno),
-     "Nolotil" (pa metamizol) / "Metamizol 575 x20"; nada → "Vitamina D" /
-     "Vitamina C", "Vitamina B12" / "Vitamina B1", "Frenadol Complex" /
-     "Frenadol Junior", "Espidifen 400" (pa ibuprofeno) / "Ibuprofeno 600
-     mg", "Paracetamol" / "Ibuprofeno".
-  2. Esquemas MCP (`lib/mcp/schemas.ts`) y de la app (`lib/types.ts`).
-  3. Servicios contra una base de datos de prueba.
 - `npm audit` marca vulnerabilidades en dependencias de Next y Prisma
   (no introducidas por el trabajo del MCP); revisar al actualizar.
 - Ramas remotas antiguas con nombre autogenerado (`ccr-…`,
