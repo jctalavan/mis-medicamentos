@@ -41,6 +41,9 @@ src/
   app/api/mcp/       servidor MCP (createMcpHandler)
   actions/           Server Actions de la web (llaman a services)
   lib/services/      ÚNICA capa que usa Prisma; la comparten web, REST y MCP
+                     (cima.ts: cliente HTTP de CIMA, no usa Prisma)
+  lib/cima/          lógica pura de CIMA: codigos.ts (C.N./EAN/DataMatrix),
+                     ficha.ts (respuesta → ficha + sugerencia), texto.ts
   lib/mcp/           server.ts (instrucciones), tools/, schemas.ts, results.ts
   lib/similitud.ts   detección de medicamentos parecidos (lógica pura)
   lib/types.ts       esquemas zod de la app + z.config(z.locales.es())
@@ -59,6 +62,33 @@ tests/               Vitest (ver "Tests")
   UTC; compárala con `new Date("AAAA-MM-DD")` (ver `hoyISO()` en
   services). Las tomas son instantes; sin zona horaria se interpretan en la
   del servidor (variable `TZ`).
+
+## CIMA (AEMPS)
+
+API REST pública de la AEMPS, sin clave (`https://cima.aemps.es/cima/rest`;
+doc: `https://sede.aemps.gob.es/docs/CIMA-REST-API_1_19.pdf`). Decisiones
+acordadas con el usuario:
+
+- Integrada en las tres vías: web (buscador en el formulario + tarjeta en
+  la ficha), REST (`/api/cima`, `/api/cima/prospecto`) y MCP
+  (`consultar_cima`, `buscar_en_cima`, `leer_prospecto`).
+- Cada medicamento guarda `cn` (siempre 6 dígitos) y `nregistro`,
+  opcionales. Mismo C.N. o nº de registro = parecido `probable`.
+- El prospecto se **enlaza**, no se descarga. Se cachea 1 h (fetch de Next).
+- Códigos "lo más versátiles posible": C.N. con o sin dígito de control
+  y prefijo, EAN-13 (847000 + C.N. + control), GTIN-14, DataMatrix GS1
+  (paréntesis, bruto con o sin GS, prefijo `]d2`, C.N. en el AI 712) y
+  GS1 Digital Link. Todo en `leerCodigo()`; los esquemas usan
+  `codigoNacional()` de `lib/types.ts`. El dígito de control del C.N. es
+  el del EAN-13 completo; si no cuadra se rechaza (no se consulta otro
+  medicamento por una errata).
+- Comportamiento de la API de CIMA que hay que conocer: responde 204 si no
+  existe; `docSegmentado` responde 200 con `{ error }` si no hay
+  secciones; la búsqueda `nombre=` es una subcadena literal (por eso
+  `buscarEnCima` pide la palabra más larga y filtra el resto aquí, con
+  números enteros); la búsqueda no trae presentaciones.
+- Las herramientas MCP de CIMA solo leen (`openWorldHint: true`); para
+  guardar, el modelo usa `crear_medicamento` con `datos_para_crear`.
 
 ## Servidor MCP: criterios de diseño
 
@@ -128,7 +158,7 @@ para que las horas sean deterministas). Tres proyectos:
 
 | Proyecto | Ficheros | Qué cubre |
 |---|---|---|
-| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`). |
+| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`); `lib/cima/*` (códigos, ficha, texto) y el cliente, las rutas y las acciones de CIMA con CIMA simulada. |
 | `ui` (jsdom) | `tests/ui/*.test.tsx` | Componentes, páginas, hooks y proveedor, con las Server Actions y `next/navigation` simulados. |
 | `db` (node) | `tests/db/*.test.ts` | Servicios, API REST de extremo a extremo y servidor MCP (llamadas JSON-RPC a la ruta `/api/mcp`) contra PostgreSQL. |
 
@@ -142,7 +172,14 @@ para que las horas sean deterministas). Tres proyectos:
 - Ayudas en `tests/helpers/`: `datos.ts` (objetos de ejemplo, errores de
   Prisma), `api.ts` (peticiones a los handlers), `db.ts` (insertar datos,
   `dia(n)` relativo a hoy), `mcp.ts` (`ok()`/`error()` para llamar a una
-  herramienta), `ui.tsx` (`renderConQuery`, `fijarAhora`).
+  herramienta), `ui.tsx` (`renderConQuery`, `fijarAhora`), `cima.ts`
+  (CIMA simulada: `simularCima()` sustituye `fetch` con datos de ejemplo
+  y se comporta como la API real: 204, `{ error }` sin secciones, búsqueda
+  por subcadena sin presentaciones; `urlsPedidas()` para comprobar las
+  consultas).
+- Los tests **nunca llaman a la CIMA real**: usa `simularCima()` (y
+  `vi.unstubAllGlobals()` en `afterEach`). Si CIMA cambia de
+  comportamiento, actualiza la simulación y la sección "CIMA (AEMPS)".
 - Fechas: en `db` usa días relativos (`dia(n)`) o pasa `hoy` a los
   servicios que lo admiten; en `ui`, `fijarAhora()` (solo falsea `Date`).
   En jsdom, los `<input type="date">` se rellenan con `fireEvent.change`.
@@ -189,6 +226,10 @@ Para el protocolo 2026-07-28 usa el cliente oficial
 
 ## Pendiente
 
+- La rejilla de la ficha de medicamento (`lg:grid-cols-[1fr,400px]` en
+  `app/medicamentos/[id]/page.tsx`) no se aplica en Tailwind 4 (pide
+  `[1fr_400px]`): la ficha, el historial y la tarjeta de CIMA salen en
+  una columna. Preexistente; corregir si el usuario lo quiere.
 - `npm audit` marca vulnerabilidades en dependencias de Next y Prisma
   (no introducidas por el trabajo del MCP); revisar al actualizar.
 - Ramas remotas antiguas con nombre autogenerado (`ccr-…`,

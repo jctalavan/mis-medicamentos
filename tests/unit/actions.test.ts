@@ -21,6 +21,8 @@ const datosForm = {
   dosis: "",
   indicaciones: "",
   notas: "",
+  cn: "",
+  nregistro: "",
 };
 
 describe("acciones de medicamentos", () => {

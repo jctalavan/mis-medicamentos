@@ -83,6 +83,8 @@ describe("MedicamentoForm", () => {
       dosis: "1 cada 8 horas",
       indicaciones: "dolor",
       notas: "cajón",
+      cn: "",
+      nregistro: "",
     });
   });
 

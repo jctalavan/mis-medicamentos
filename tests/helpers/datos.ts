@@ -18,6 +18,8 @@ export function medicamento(datos: Partial<Medicamento> = {}): Medicamento {
     dosis: "1 cada 8 horas",
     indicaciones: "dolor",
     notas: null,
+    cn: null,
+    nregistro: null,
     activo: true,
     created_at: new Date("2026-01-01T10:00:00Z"),
     updated_at: new Date("2026-12-01T08:00:00Z"),

@@ -242,6 +242,8 @@ describe("PUT /api/medicamentos/[id]", () => {
       dosis: "",
       indicaciones: "",
       notas: "",
+      cn: "",
+      nregistro: "",
     });
   });
 

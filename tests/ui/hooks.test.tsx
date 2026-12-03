@@ -49,6 +49,8 @@ const DATOS = {
   dosis: "",
   indicaciones: "",
   notas: "",
+  cn: "",
+  nregistro: "",
 };
 
 let queryClient: QueryClient;

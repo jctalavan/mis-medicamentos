@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMedicamento, useUpdateMedicamento } from "@/hooks/use-medicamentos";
 import { MedicamentoForm } from "@/components/medicamentos/medicamento-form";
 import { Historial } from "@/components/administraciones/historial";
+import { CimaInfo } from "@/components/medicamentos/cima-info";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -86,9 +87,10 @@ export default function EditMedicamentoPage({
           </CardContent>
         </Card>
 
-        {/* Historial */}
+        {/* Historial e información oficial */}
         <div className="space-y-4">
           <Historial medicamentoId={id} unidad={medicamento.unidad} />
+          <CimaInfo cn={medicamento.cn} nregistro={medicamento.nregistro} />
         </div>
       </div>
     </div>

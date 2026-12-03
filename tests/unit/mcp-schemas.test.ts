@@ -3,10 +3,12 @@ import { z } from "zod";
 import {
   booleano,
   categoria,
+  codigoCaja,
   entero,
   fechaDia,
   fechaHora,
   idMedicamento,
+  numeroRegistroCima,
   parametros,
   stock,
   texto,
@@ -212,5 +214,24 @@ describe("entero y stock", () => {
     expect(stock().parse(100000)).toBe(100000);
     expect(stock().safeParse(-1).success).toBe(false);
     expect(stock().safeParse(100001).success).toBe(false);
+  });
+});
+
+describe("codigoCaja y numeroRegistroCima", () => {
+  it("codigoCaja devuelve el C.N. de cualquier formato", () => {
+    expect(codigoCaja().parse("8470007127291")).toBe("712729");
+    expect(codigoCaja().parse("712729.1")).toBe("712729");
+  });
+
+  it("codigoCaja: errores que dicen cómo corregir", () => {
+    expect(mensaje(codigoCaja(), 712729)).toContain("entre comillas");
+    expect(mensaje(codigoCaja(), "712729.2")).toContain("712729.1");
+  });
+
+  it("numeroRegistroCima: cifras en un texto", () => {
+    expect(numeroRegistroCima().parse(" 62386 ")).toBe("62386");
+    expect(mensaje(numeroRegistroCima(), 62386)).toContain("entre comillas");
+    expect(mensaje(numeroRegistroCima(), "abc")).toContain("solo cifras");
+    expect(mensaje(numeroRegistroCima(), "")).toContain("solo cifras");
   });
 });

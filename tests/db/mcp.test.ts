@@ -41,9 +41,12 @@ describe("ruta /api/mcp", () => {
     const nombres = result.tools.map((t: { name: string }) => t.name).sort();
     expect(nombres).toEqual([
       "actualizar_medicamento",
+      "buscar_en_cima",
       "buscar_medicamentos",
+      "consultar_cima",
       "crear_medicamento",
       "historial_tomas",
+      "leer_prospecto",
       "proximos_a_caducar",
       "registrar_toma",
       "retirar_caducados",

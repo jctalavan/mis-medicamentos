@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CATEGORIAS, UNIDADES } from "@/lib/types";
+import { CATEGORIAS, codigoNacional, UNIDADES } from "@/lib/types";
 
 // Piezas Zod reutilizadas por las herramientas MCP.
 //
@@ -129,3 +129,33 @@ export const entero = (min: number, max: number) =>
     .max(max, { error: `Máximo ${max}` });
 
 export const stock = () => entero(0, 100000);
+
+/**
+ * Código de la caja en cualquier formato (C.N. con o sin dígito de control,
+ * código de barras, DataMatrix…), convertido al C.N. de 6 dígitos. Si no
+ * se reconoce, el error explica los formatos admitidos.
+ */
+export const codigoCaja = () =>
+  z
+    .string({
+      error: siFalta(
+        "Falta el código de la caja",
+        'Debe ser un texto entre comillas, p. ej. "712729"',
+      ),
+    })
+    .pipe(codigoNacional())
+    .refine((cn) => cn !== "", { error: "El código está vacío" });
+
+export const numeroRegistroCima = () =>
+  z
+    .string({
+      error: siFalta(
+        "Falta el nº de registro",
+        'Debe ser un texto entre comillas con el nº de registro de CIMA, p. ej. "51347"',
+      ),
+    })
+    .trim()
+    .regex(/^\d{1,12}$/, {
+      error:
+        "El nº de registro de CIMA son solo cifras (p. ej. 51347); obtenlo con consultar_cima o buscar_en_cima",
+    });

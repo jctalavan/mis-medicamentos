@@ -32,6 +32,8 @@ const FORM = {
   dosis: "1 cada 8 horas",
   indicaciones: "dolor",
   notas: "en el cajón",
+  cn: "712729",
+  nregistro: "62386",
 };
 
 describe("hoyISO", () => {
@@ -60,6 +62,8 @@ describe("createMedicamento / getMedicamentoById", () => {
       dosis: "",
       indicaciones: "",
       notas: "",
+      cn: "",
+      nregistro: "",
     });
     expect(creado).toMatchObject({
       principio_activo: null,
@@ -68,6 +72,8 @@ describe("createMedicamento / getMedicamentoById", () => {
       dosis: null,
       indicaciones: null,
       notas: null,
+      cn: null,
+      nregistro: null,
     });
   });
 
@@ -87,6 +93,8 @@ describe("updateMedicamento (PUT)", () => {
       principio_activo: "",
       fecha_caducidad: "",
       notas: "",
+      cn: "",
+      nregistro: "",
       cantidad: 5,
     });
     expect(actualizado).toMatchObject({
@@ -94,6 +102,8 @@ describe("updateMedicamento (PUT)", () => {
       principio_activo: null,
       fecha_caducidad: null,
       notas: null,
+      cn: null,
+      nregistro: null,
       cantidad: 5,
       dosis: "1 cada 8 horas",
     });
@@ -203,6 +213,16 @@ describe("listMedicamentos (web y REST)", () => {
     expect(nombres(await listMedicamentos({ search: "  IBU " }))).toEqual([
       "Ibuprofeno 600",
     ]);
+  });
+
+  it("si se busca un código de la caja, encuentra el medicamento con ese C.N.", async () => {
+    await botiquin();
+    await crearMedicamento({ nombre: "Caja escaneada", cn: "712729" });
+    for (const codigo of ["712729", "712729.1", "8470007127291"]) {
+      expect(nombres(await listMedicamentos({ search: codigo }))).toEqual([
+        "Caja escaneada",
+      ]);
+    }
   });
 
   it("filtra por categoría", async () => {
@@ -479,6 +499,28 @@ describe("listParecidos", () => {
     expect(
       await listParecidos(a, { excluirId: a.id, soloActivos: true }),
     ).toEqual([]);
+  });
+
+  it("mismo C.N. o mismo nº de registro: probable aunque el nombre no se parezca", async () => {
+    await crearMedicamento({ nombre: "Pastillas de la cabeza", cn: "712729" });
+    await crearMedicamento({ nombre: "Caja del botiquín", nregistro: "62386" });
+    await crearMedicamento({ nombre: "Otra cosa", cn: "654321" });
+
+    const parecidos = await listParecidos({
+      nombre: "Ibuprofeno Cinfa 600 mg",
+      cn: "712729",
+      nregistro: "62386",
+    });
+    expect(
+      parecidos.map((p) => [p.medicamento.nombre, p.nivel, p.motivo]),
+    ).toEqual([
+      ["Pastillas de la cabeza", "probable", "mismo código nacional (C.N.)"],
+      [
+        "Caja del botiquín",
+        "probable",
+        "mismo medicamento según CIMA (mismo nº de registro)",
+      ],
+    ]);
   });
 
   it("devuelve una lista vacía si no hay parecidos", async () => {

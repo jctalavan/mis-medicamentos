@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { format } from "date-fns";
 import { prisma } from "@/lib/prisma";
 import { analizar, comparar, type Parecido } from "@/lib/similitud";
+import { leerCodigo } from "@/lib/cima/codigos";
 import type {
   Medicamento,
   MedicamentoFilters,
@@ -16,10 +17,19 @@ function buildWhere(
   filters: Partial<MedicamentoFilters>,
 ): Prisma.MedicamentoWhereInput {
   const where: Prisma.MedicamentoWhereInput = {};
+  const condiciones: Prisma.MedicamentoWhereInput[] = [];
 
   const search = filters.search?.trim();
   if (search) {
-    where.nombre = { contains: search, mode: "insensitive" };
+    // Si el texto es un código de la caja (C.N., código de barras…),
+    // encuentra también el medicamento con ese C.N.
+    const codigo = leerCodigo(search);
+    condiciones.push({
+      OR: [
+        { nombre: { contains: search, mode: "insensitive" } },
+        ...(codigo.ok ? [{ cn: codigo.codigo.cn }] : []),
+      ],
+    });
   }
 
   if (filters.categoria) {
@@ -33,12 +43,12 @@ function buildWhere(
 
   // Por defecto no se muestran los caducados
   if (!filters.mostrarCaducados) {
-    where.OR = [
-      { fecha_caducidad: { gte: new Date() } },
-      { fecha_caducidad: null },
-    ];
+    condiciones.push({
+      OR: [{ fecha_caducidad: { gte: new Date() } }, { fecha_caducidad: null }],
+    });
   }
 
+  if (condiciones.length > 0) where.AND = condiciones;
   return where;
 }
 
@@ -55,6 +65,8 @@ function toPrismaData(data: MedicamentoFormData) {
     dosis: data.dosis || null,
     indicaciones: data.indicaciones || null,
     notas: data.notas || null,
+    cn: data.cn || null,
+    nregistro: data.nregistro || null,
   };
 }
 
@@ -156,17 +168,43 @@ export interface MedicamentoParecido extends Parecido {
 }
 
 /**
+ * Mismo C.N. (misma caja) o mismo nº de registro de CIMA (el mismo
+ * medicamento, quizá en otro tamaño de envase): son el mismo seguro,
+ * aunque se hayan escrito distinto.
+ */
+function mismoCodigo(
+  ref: { cn?: string | null; nregistro?: string | null },
+  m: Medicamento,
+): Parecido | null {
+  if (ref.cn && m.cn === ref.cn) {
+    return { nivel: "probable", motivo: "mismo código nacional (C.N.)" };
+  }
+  if (ref.nregistro && m.nregistro === ref.nregistro) {
+    return {
+      nivel: "probable",
+      motivo: "mismo medicamento según CIMA (mismo nº de registro)",
+    };
+  }
+  return null;
+}
+
+/**
  * Medicamentos que podrían ser el mismo que `ref` aunque estén escritos
  * distinto (erratas, dosis o envase en el nombre, marca frente a principio
- * activo…; ver src/lib/similitud.ts). Primero los "probable", y dentro de
- * cada nivel de la caducidad más cercana a la más lejana (sin fecha, al
- * final).
+ * activo…; ver src/lib/similitud.ts) o que comparten C.N. o nº de registro
+ * de CIMA. Primero los "probable", y dentro de cada nivel de la caducidad
+ * más cercana a la más lejana (sin fecha, al final).
  *
  * Carga todos los medicamentos y los compara en memoria: en un botiquín
  * doméstico son pocos.
  */
 export async function listParecidos(
-  ref: { nombre: string; principio_activo?: string | null },
+  ref: {
+    nombre: string;
+    principio_activo?: string | null;
+    cn?: string | null;
+    nregistro?: string | null;
+  },
   opciones: { excluirId?: string; soloActivos?: boolean } = {},
 ): Promise<MedicamentoParecido[]> {
   const todos = await prisma.medicamento.findMany({
@@ -179,10 +217,12 @@ export async function listParecidos(
   const base = analizar(ref.nombre, ref.principio_activo);
   const parecidos: MedicamentoParecido[] = [];
   for (const medicamento of todos) {
-    const p = comparar(
-      base,
-      analizar(medicamento.nombre, medicamento.principio_activo),
-    );
+    const p =
+      mismoCodigo(ref, medicamento) ??
+      comparar(
+        base,
+        analizar(medicamento.nombre, medicamento.principio_activo),
+      );
     if (p) parecidos.push({ medicamento, ...p });
   }
 

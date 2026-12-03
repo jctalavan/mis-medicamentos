@@ -91,12 +91,14 @@ describe("resúmenes", () => {
     });
   });
 
-  it("medicamentoDetalle añade dosis, indicaciones, notas y la última actualización", () => {
+  it("medicamentoDetalle añade dosis, indicaciones, notas, códigos de CIMA y la última actualización", () => {
     expect(medicamentoDetalle(medicamento())).toEqual({
       ...medicamentoResumen(medicamento()),
       dosis: "1 cada 8 horas",
       indicaciones: "dolor",
       notas: null,
+      cn: null,
+      nregistro: null,
       actualizado: "2026-12-01T09:00:00+01:00",
     });
   });

@@ -22,6 +22,10 @@ import {
   CATEGORIAS,
   UNIDADES,
 } from "@/lib/types";
+import {
+  CimaBuscador,
+  type DatosCima,
+} from "@/components/medicamentos/cima-buscador";
 import { Loader2 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -40,6 +44,7 @@ export function MedicamentoForm({
     register,
     handleSubmit,
     setValue,
+    getValues,
     watch,
     formState: { errors },
   } = useForm<MedicamentoFormInput, unknown, MedicamentoFormData>({
@@ -56,8 +61,44 @@ export function MedicamentoForm({
       dosis: defaultValues?.dosis ?? "",
       indicaciones: defaultValues?.indicaciones ?? "",
       notas: defaultValues?.notas ?? "",
+      cn: defaultValues?.cn ?? "",
+      nregistro: defaultValues?.nregistro ?? "",
     },
   });
+
+  const edicion = !!defaultValues?.id;
+
+  // Datos de CIMA: al crear se rellenan todos los que haya; al editar se
+  // vincula el C.N./nº de registro y solo se completan los campos vacíos
+  // (el stock nunca se toca al editar).
+  const aplicarCima = (datos: DatosCima) => {
+    const opciones = { shouldDirty: true, shouldValidate: true };
+    const poner = (
+      campo:
+        | "nombre"
+        | "principio_activo"
+        | "categoria"
+        | "unidad"
+        | "fecha_caducidad",
+      valor: string | null,
+    ) => {
+      if (valor && (!edicion || !getValues(campo))) {
+        setValue(campo, valor, opciones);
+      }
+    };
+    poner("nombre", datos.nombre);
+    poner("principio_activo", datos.principio_activo);
+    poner("categoria", datos.categoria);
+    poner("fecha_caducidad", datos.fecha_caducidad);
+    if (!edicion) {
+      if (datos.unidad) setValue("unidad", datos.unidad, opciones);
+      if (datos.cantidad !== null) {
+        setValue("cantidad", datos.cantidad, opciones);
+      }
+    }
+    setValue("cn", datos.cn ?? "", opciones);
+    setValue("nregistro", datos.nregistro, opciones);
+  };
 
   // El stock cambia al registrar/borrar tomas en el historial: sincroniza el
   // campo para no sobrescribirlo con un valor antiguo al guardar.
@@ -71,6 +112,8 @@ export function MedicamentoForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+      <CimaBuscador edicion={edicion} onAplicar={aplicarCima} />
+
       {/* Nombre */}
       <div className="space-y-2">
         <Label htmlFor="nombre">
@@ -192,6 +235,38 @@ export function MedicamentoForm({
           placeholder="Observaciones, precauciones..."
           {...register("notas")}
         />
+      </div>
+
+      {/* Códigos de CIMA */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="cn">Código Nacional (C.N.)</Label>
+          <Input
+            id="cn"
+            placeholder="Ej: 712729.1"
+            autoComplete="off"
+            {...register("cn")}
+          />
+          {errors.cn && (
+            <p className="text-sm text-destructive">{errors.cn.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="nregistro">Nº de registro (CIMA)</Label>
+          <Input
+            id="nregistro"
+            placeholder="Ej: 51347"
+            inputMode="numeric"
+            autoComplete="off"
+            {...register("nregistro")}
+          />
+          {errors.nregistro && (
+            <p className="text-sm text-destructive">
+              {errors.nregistro.message}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Botón submit */}
