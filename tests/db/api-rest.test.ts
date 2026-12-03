@@ -109,6 +109,51 @@ describe("API REST contra la base de datos", () => {
     });
   });
 
+  it("guarda el C.N. de cualquier código de la caja y el nº de registro", async () => {
+    const creado = await respuesta(
+      await rutaMedicamentos.POST(
+        peticion("/", {
+          method: "POST",
+          body: {
+            nombre: "Ibuprofeno",
+            cn: "8470007127291",
+            nregistro: "62386",
+          },
+        }),
+      ),
+    );
+    expect(creado.status).toBe(201);
+    expect(creado.json).toMatchObject({ cn: "712729", nregistro: "62386" });
+
+    const encontrado = await respuesta(
+      await rutaMedicamentos.GET(peticion("/?search=712729.1")),
+    );
+    expect(encontrado.json.map((m: { id: string }) => m.id)).toEqual([
+      creado.json.id,
+    ]);
+
+    const borrado = await respuesta(
+      await rutaMedicamento.PATCH(
+        peticion("/", { method: "PATCH", body: { cn: null, nregistro: "" } }),
+        params(creado.json.id),
+      ),
+    );
+    expect(borrado.json).toMatchObject({ cn: null, nregistro: null });
+  });
+
+  it("un C.N. mal escrito responde 400 con la explicación", async () => {
+    const res = await respuesta(
+      await rutaMedicamentos.POST(
+        peticion("/", {
+          method: "POST",
+          body: { nombre: "Ibuprofeno", cn: "712729.2" },
+        }),
+      ),
+    );
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.json.details)).toContain("712729.1");
+  });
+
   it("GET con un id que no es UUID responde 400", async () => {
     expect(
       await respuesta(await rutaMedicamento.GET(peticion("/"), params("abc"))),

@@ -4,7 +4,9 @@ import {
   administracionSchema,
   CATEGORIAS,
   medicamentoPatchSchema,
+  codigoNacional,
   medicamentoSchema,
+  numeroRegistro,
   UNIDADES,
 } from "@/lib/types";
 
@@ -242,5 +244,51 @@ describe("administracionSchema (tomas)", () => {
       administracionSchema.safeParse({ ...base, descontar_stock: "no" })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("códigos de CIMA (cn y nregistro)", () => {
+  it("cn acepta cualquier código de la caja y guarda el C.N. de 6 dígitos", () => {
+    for (const codigo of [
+      "712729",
+      "712729.1",
+      "8470007127291",
+      "(01)08470007127291(17)280500",
+    ]) {
+      expect(codigoNacional().parse(codigo)).toBe("712729");
+    }
+    expect(codigoNacional().parse("  ")).toBe("");
+  });
+
+  it("cn rechaza un código mal escrito con la explicación", () => {
+    const r = codigoNacional().safeParse("712729.2");
+    expect(r.success).toBe(false);
+    expect(r.error!.issues[0].message).toContain("712729.1");
+  });
+
+  it("nregistro: solo cifras", () => {
+    expect(numeroRegistro().parse(" 62386 ")).toBe("62386");
+    expect(numeroRegistro().parse("")).toBe("");
+    expect(numeroRegistro().safeParse("62386A").success).toBe(false);
+  });
+
+  it("en el formulario y el POST se normalizan", () => {
+    expect(
+      medicamentoSchema.parse({
+        nombre: "Ibuprofeno",
+        cn: "C.N. 712729.1",
+        nregistro: "62386",
+      }),
+    ).toMatchObject({ cn: "712729", nregistro: "62386" });
+  });
+
+  it("en el PATCH, null o vacío los borran", () => {
+    expect(medicamentoPatchSchema.parse({ cn: "", nregistro: null })).toEqual({
+      cn: null,
+      nregistro: null,
+    });
+    expect(medicamentoPatchSchema.parse({ cn: "8470007127291" })).toEqual({
+      cn: "712729",
+    });
   });
 });
