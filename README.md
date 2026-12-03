@@ -1,7 +1,7 @@
 # Mis medicamentos
 
 Gestor del botiquín doméstico: medicamentos, caducidades, stock e historial
-de tomas. Next.js 15 + Prisma 7 + PostgreSQL.
+de tomas. Next.js 16 + Prisma 7 + PostgreSQL.
 
 ## Puesta en marcha (desarrollo)
 
@@ -30,7 +30,7 @@ npm run dev                   # http://localhost:3000
 - `src/lib/mcp/` servidor MCP: herramientas (`tools/`) y esquemas Zod propios.
 - `src/lib/types.ts` esquemas Zod de validación.
 - `src/lib/cima/` lectura de códigos de la caja y conversión de los datos de CIMA; `src/lib/services/cima.ts` el cliente de CIMA.
-- `src/middleware.ts` autenticación de la interfaz web.
+- `src/proxy.ts` autenticación de la interfaz web (el antiguo `middleware` de Next).
 - `tests/` tests automáticos (Vitest).
 
 ## Tests

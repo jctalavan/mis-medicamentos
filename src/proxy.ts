@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Protege la interfaz web (páginas y Server Actions) con HTTP Basic Auth.
+ * Proxy de Next (antes "middleware"): protege la interfaz web (páginas y
+ * Server Actions) con HTTP Basic Auth.
  *
  * Las Server Actions se invocan con un POST a la ruta de la página, así que
  * pasan por aquí igual que las páginas. /api/* queda excluido en `config`
@@ -14,8 +15,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const REALM = 'Basic realm="Mis medicamentos", charset="UTF-8"';
 
-// El middleware corre en el runtime Edge (sin node:crypto), así que la
-// comparación en tiempo constante se hace a mano.
+// Comparación en tiempo constante con APIs web estándar (TextEncoder), sin
+// depender del runtime en el que corra el proxy.
 function safeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const x = enc.encode(a);
@@ -42,7 +43,7 @@ function parseBasicAuth(header: string | null): [string, string] | null {
 
 let warned = false;
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const user = process.env.APP_USER;
   const password = process.env.APP_PASSWORD;
 

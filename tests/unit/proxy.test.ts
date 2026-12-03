@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-// El middleware guarda si ya avisó por consola: se importa de nuevo en cada
+// El proxy guarda si ya avisó por consola: se importa de nuevo en cada
 // test para empezar sin estado.
 async function cargar() {
   vi.resetModules();
-  return import("@/middleware");
+  return import("@/proxy");
 }
 
 function basic(credenciales: string) {
@@ -24,7 +24,7 @@ function dejaPasar(response: Response) {
   return response.headers.get("x-middleware-next") === "1";
 }
 
-describe("middleware (Basic Auth de la web)", () => {
+describe("proxy (Basic Auth de la web)", () => {
   describe("con APP_USER y APP_PASSWORD", () => {
     beforeEach(() => {
       vi.stubEnv("APP_USER", "admin");
@@ -32,8 +32,8 @@ describe("middleware (Basic Auth de la web)", () => {
     });
 
     it("deja pasar con las credenciales correctas (la contraseña puede tener ':')", async () => {
-      const { middleware } = await cargar();
-      expect(dejaPasar(middleware(peticion(basic("admin:se:cre:ta"))))).toBe(
+      const { proxy } = await cargar();
+      expect(dejaPasar(proxy(peticion(basic("admin:se:cre:ta"))))).toBe(
         true,
       );
     });
@@ -46,8 +46,8 @@ describe("middleware (Basic Auth de la web)", () => {
       ["con base64 inválido", "Basic %%%"],
       ["con otro esquema", "Bearer se:cre:ta"],
     ])("pide autenticación %s", async (_, authorization) => {
-      const { middleware } = await cargar();
-      const response = middleware(peticion(authorization));
+      const { proxy } = await cargar();
+      const response = proxy(peticion(authorization));
       expect(response.status).toBe(401);
       expect(response.headers.get("WWW-Authenticate")).toBe(
         'Basic realm="Mis medicamentos", charset="UTF-8"',
@@ -58,8 +58,8 @@ describe("middleware (Basic Auth de la web)", () => {
     it("admite credenciales con caracteres no ASCII (UTF-8)", async () => {
       vi.stubEnv("APP_USER", "señor");
       vi.stubEnv("APP_PASSWORD", "contraseña€");
-      const { middleware } = await cargar();
-      expect(dejaPasar(middleware(peticion(basic("señor:contraseña€"))))).toBe(
+      const { proxy } = await cargar();
+      expect(dejaPasar(proxy(peticion(basic("señor:contraseña€"))))).toBe(
         true,
       );
     });
@@ -74,16 +74,16 @@ describe("middleware (Basic Auth de la web)", () => {
     it("en desarrollo deja pasar y avisa una sola vez", async () => {
       vi.stubEnv("NODE_ENV", "development");
       const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { middleware } = await cargar();
-      expect(dejaPasar(middleware(peticion()))).toBe(true);
-      expect(dejaPasar(middleware(peticion()))).toBe(true);
+      const { proxy } = await cargar();
+      expect(dejaPasar(proxy(peticion()))).toBe(true);
+      expect(dejaPasar(proxy(peticion()))).toBe(true);
       expect(aviso).toHaveBeenCalledTimes(1);
     });
 
     it("en producción lo bloquea todo", async () => {
       vi.stubEnv("NODE_ENV", "production");
-      const { middleware } = await cargar();
-      const response = middleware(peticion(basic("admin:x")));
+      const { proxy } = await cargar();
+      const response = proxy(peticion(basic("admin:x")));
       expect(response.status).toBe(500);
       expect(await response.text()).toBe(
         "Autenticación no configurada: define APP_USER y APP_PASSWORD.",
@@ -93,8 +93,8 @@ describe("middleware (Basic Auth de la web)", () => {
     it("en producción también bloquea si solo falta uno", async () => {
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("APP_USER", "admin");
-      const { middleware } = await cargar();
-      expect(middleware(peticion()).status).toBe(500);
+      const { proxy } = await cargar();
+      expect(proxy(peticion()).status).toBe(500);
     });
   });
 
