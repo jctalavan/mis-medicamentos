@@ -41,6 +41,9 @@ src/
   app/api/mcp/       servidor MCP (createMcpHandler)
   actions/           Server Actions de la web (llaman a services)
   lib/services/      ÚNICA capa que usa Prisma; la comparten web, REST y MCP
+                     (cima.ts: cliente HTTP de CIMA, no usa Prisma)
+  lib/cima/          lógica pura de CIMA: codigos.ts (C.N./EAN/DataMatrix),
+                     ficha.ts (respuesta → ficha + sugerencia), texto.ts
   lib/mcp/           server.ts (instrucciones), tools/, schemas.ts, results.ts
   lib/similitud.ts   detección de medicamentos parecidos (lógica pura)
   lib/types.ts       esquemas zod de la app + z.config(z.locales.es())
@@ -58,6 +61,33 @@ prisma/              schema y migraciones
   UTC; compárala con `new Date("AAAA-MM-DD")` (ver `hoyISO()` en
   services). Las tomas son instantes; sin zona horaria se interpretan en la
   del servidor (variable `TZ`).
+
+## CIMA (AEMPS)
+
+API REST pública de la AEMPS, sin clave (`https://cima.aemps.es/cima/rest`;
+doc: `https://sede.aemps.gob.es/docs/CIMA-REST-API_1_19.pdf`). Decisiones
+acordadas con el usuario:
+
+- Integrada en las tres vías: web (buscador en el formulario + tarjeta en
+  la ficha), REST (`/api/cima`, `/api/cima/prospecto`) y MCP
+  (`consultar_cima`, `buscar_en_cima`, `leer_prospecto`).
+- Cada medicamento guarda `cn` (siempre 6 dígitos) y `nregistro`,
+  opcionales. Mismo C.N. o nº de registro = parecido `probable`.
+- El prospecto se **enlaza**, no se descarga. Se cachea 1 h (fetch de Next).
+- Códigos "lo más versátiles posible": C.N. con o sin dígito de control
+  y prefijo, EAN-13 (847000 + C.N. + control), GTIN-14, DataMatrix GS1
+  (paréntesis, bruto con o sin GS, prefijo `]d2`, C.N. en el AI 712) y
+  GS1 Digital Link. Todo en `leerCodigo()`; los esquemas usan
+  `codigoNacional()` de `lib/types.ts`. El dígito de control del C.N. es
+  el del EAN-13 completo; si no cuadra se rechaza (no se consulta otro
+  medicamento por una errata).
+- Comportamiento de la API de CIMA que hay que conocer: responde 204 si no
+  existe; `docSegmentado` responde 200 con `{ error }` si no hay
+  secciones; la búsqueda `nombre=` es una subcadena literal (por eso
+  `buscarEnCima` pide la palabra más larga y filtra el resto aquí, con
+  números enteros); la búsqueda no trae presentaciones.
+- Las herramientas MCP de CIMA solo leen (`openWorldHint: true`); para
+  guardar, el modelo usa `crear_medicamento` con `datos_para_crear`.
 
 ## Servidor MCP: criterios de diseño
 
@@ -167,8 +197,24 @@ Para el protocolo 2026-07-28 usa el cliente oficial
      "Vitamina C", "Vitamina B12" / "Vitamina B1", "Frenadol Complex" /
      "Frenadol Junior", "Espidifen 400" (pa ibuprofeno) / "Ibuprofeno 600
      mg", "Paracetamol" / "Ibuprofeno".
-  2. Esquemas MCP (`lib/mcp/schemas.ts`) y de la app (`lib/types.ts`).
-  3. Servicios contra una base de datos de prueba.
+  2. `lib/cima/` (lógica pura). Casos verificados a mano: `712729`,
+     `712729.1`, `C.N. 712729-1`, `8470007127291`, `08470007127291`,
+     `(01)08470007127291(17)271231(10)L123(21)ABC`, DataMatrix en bruto
+     con `]d2` y GS o `<GS>`, `0105012345678900712712729<GS>17270100`
+     (C.N. en el AI 712, día 00 = fin de mes), Digital Link → C.N.
+     712729; errores: `712729.6` (control), `8470007127292`,
+     `1234567890128` (no es 847000), `51347`. `nombreComercial`:
+     "IBUPROFENO CINFA 600 mg COMPRIMIDOS RECUBIERTOS CON PELICULA EFG" →
+     "Ibuprofeno Cinfa 600 mg"; "DALSY 20 mg/ml SUSPENSION ORAL" →
+     "Dalsy 20 mg/ml". `envaseDePresentacion`: ", 40 comprimidos" → 40
+     comprimidos; ", 1 frasco de 150 ml" → 150 ml; ", 1 pluma precargada
+     de 1,5 ml" → 1 unidades.
+  3. Esquemas MCP (`lib/mcp/schemas.ts`) y de la app (`lib/types.ts`).
+  4. Servicios contra una base de datos de prueba.
+- La rejilla de la ficha de medicamento (`lg:grid-cols-[1fr,400px]` en
+  `app/medicamentos/[id]/page.tsx`) no se aplica en Tailwind 4 (pide
+  `[1fr_400px]`): la ficha, el historial y la tarjeta de CIMA salen en
+  una columna. Preexistente; corregir si el usuario lo quiere.
 - `npm audit` marca vulnerabilidades en dependencias de Next y Prisma
   (no introducidas por el trabajo del MCP); revisar al actualizar.
 - Ramas remotas antiguas con nombre autogenerado (`ccr-…`,

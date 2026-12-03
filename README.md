@@ -29,7 +29,61 @@ npm run dev                   # http://localhost:3000
 - `src/lib/services/` lógica de datos compartida por las Server Actions, la API y el servidor MCP.
 - `src/lib/mcp/` servidor MCP: herramientas (`tools/`) y esquemas Zod propios.
 - `src/lib/types.ts` esquemas Zod de validación.
+- `src/lib/cima/` lectura de códigos de la caja y conversión de los datos de CIMA; `src/lib/services/cima.ts` el cliente de CIMA.
 - `src/middleware.ts` autenticación de la interfaz web.
+
+## Información oficial (CIMA)
+
+La app consulta [CIMA](https://cima.aemps.es), la base de datos pública de
+la AEMPS (Agencia Española de Medicamentos) con todos los medicamentos
+autorizados en España. Es una API abierta, sin clave ni registro.
+
+A partir del código de la caja da:
+
+- Nombre oficial, principios activos con su dosis, forma farmacéutica,
+  laboratorio y envase.
+- Avisos: si necesita receta, si afecta a la conducción, si tiene
+  problemas de suministro, si ya no se comercializa o está suspendido.
+- Enlaces al prospecto y a la ficha técnica (PDF y web). El prospecto
+  también se puede leer por secciones ("Cómo tomar", "Efectos adversos"…).
+- Una sugerencia para el botiquín: nombre corto ("Aspirina C 400 mg/240
+  mg"), principio activo legible, categoría según el código ATC, unidad y
+  unidades del envase.
+
+Los prospectos no se descargan: se enlazan a CIMA, así que siempre están
+al día. Las respuestas de CIMA se cachean una hora.
+
+**Códigos admitidos**, en cualquier sitio donde se pida un código (web,
+REST y MCP):
+
+| Formato | Ejemplo |
+|---|---|
+| Código Nacional (C.N.), 6 dígitos | `712729` |
+| C.N. con dígito de control, con o sin prefijo y separador | `712729.1`, `C.N. 712729-1`, `7127291` |
+| Código de barras EAN-13 | `8470007127291` |
+| GTIN-14 | `08470007127291` |
+| DataMatrix (GS1), con paréntesis o en bruto del lector, con o sin separadores GS | `(01)08470007127291(17)271231(10)L123` |
+| GS1 Digital Link | `https://id.gs1.org/01/08470007127291/10/L123?17=271231` |
+
+Del DataMatrix también se leen la **caducidad**, el lote y el número de
+serie; la caducidad se propone para el medicamento. Se comprueban los
+dígitos de control: un número con una errata da un error en lugar de otro
+medicamento. Los productos de parafarmacia (cosméticos, suplementos,
+productos sanitarios) no están en CIMA.
+
+Cada medicamento del botiquín puede guardar su **C.N.** (siempre como 6
+dígitos) y su **nº de registro** de CIMA. Con ellos la web muestra su
+información oficial al día, el MCP lee su prospecto y la detección de
+parecidos sabe que dos cajas con el mismo C.N. o nº de registro son el
+mismo medicamento.
+
+**En la web**, el formulario de medicamento tiene un recuadro "Rellenar
+con datos oficiales (CIMA)". Ahí se escribe o escanea el código (con un
+lector de códigos de barras, que teclea el código y pulsa Intro) o se
+busca por nombre. "Usar estos datos" rellena el formulario. Al editar un
+medicamento solo se completan los campos vacíos y no se toca el stock.
+La ficha de cada medicamento con C.N. o nº de registro muestra la
+información oficial y los enlaces al prospecto.
 
 ## API REST
 
@@ -56,12 +110,56 @@ inválidos o id que no es UUID), 401 (API key), 404 (no existe), 500.
 | PATCH | `/api/medicamentos/{id}/toggle` | Body `{ "activo": boolean }`. Mostrar/ocultar. |
 | DELETE | `/api/medicamentos/{id}` | Borra el medicamento y su historial. |
 
+`search` busca en el nombre y, si es un código de la caja (ver
+[CIMA](#información-oficial-cima)), también por C.N.
+
 Campos: `nombre`, `principio_activo`, `categoria`, `fecha_caducidad`
 (`AAAA-MM-DD`), `cantidad` (entero ≥ 0, stock), `unidad`, `dosis`,
-`indicaciones`, `notas` y, solo en PATCH, `activo`.
+`indicaciones`, `notas`, `cn` (C.N. en cualquier formato de la caja; se
+guarda como 6 dígitos), `nregistro` (nº de registro de CIMA, solo cifras)
+y, solo en PATCH, `activo`.
 
 Categorías y unidades sugeridas: ver `CATEGORIAS` y `UNIDADES` en
 `src/lib/types.ts`.
+
+### CIMA
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/cima?codigo={código}` | Ficha de CIMA a partir del código de la caja en cualquier formato. También `GET /api/cima/{código}`. |
+| GET | `/api/cima?nregistro={nº}` | Ficha por nº de registro. |
+| GET | `/api/cima?nombre={texto}` | Búsqueda por nombre o principio activo (`&comercializados=true` para solo los que se venden). Devuelve `{ total, resultados }` con el `nregistro` de cada uno. |
+| GET | `/api/cima/prospecto` | Prospecto por secciones, en texto plano. Medicamento: `nregistro`, `codigo` o `medicamento_id` (del botiquín). Sin `seccion`, la lista de secciones; con `seccion=3` (o `4.2`), su texto. `documento=ficha_tecnica` para la ficha técnica. |
+
+La ficha (por código o nº de registro) incluye:
+
+- `codigo_leido`: el C.N. y, si era un DataMatrix, `caducidad`, `lote` y
+  `serie`.
+- Los datos oficiales: `nombre`, `principios_activos`, `laboratorio`,
+  `receta`, `afecta_conduccion`, `problemas_suministro`, `comercializado`,
+  `estado`, `presentacion`, `prospecto`, `ficha_tecnica`, `fotos`,
+  `url_cima`…
+- `sugerencia`: lista para enviar tal cual a `POST /api/medicamentos` (sin
+  campos nulos, con la caducidad del DataMatrix si la había).
+- `en_botiquin`: medicamentos activos que ya hay con el mismo C.N., el
+  mismo nº de registro o parecidos, con `parecido` y `motivo`.
+
+Errores propios: 400 si el código no es válido (el mensaje dice por qué),
+404 si CIMA no lo tiene o no hay prospecto por secciones, 502 si CIMA no
+responde.
+
+Flujo típico para registrar una caja desde fuera (n8n, Telegram…):
+
+```bash
+# 1. Lo leído de la caja (C.N., código de barras o DataMatrix)
+curl -H "X-API-Key: $API_KEY" "http://localhost:3000/api/cima/8470007127291"
+# 2. Si en_botiquin está vacío, crear con la sugerencia (ajustando lo que haga falta)
+curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '<sugerencia>' http://localhost:3000/api/medicamentos
+```
+
+Con un DataMatrix en la URL, codifícalo (`encodeURIComponent`) o usa
+`?codigo=`.
 
 ### Administraciones (tomas)
 
@@ -125,6 +223,16 @@ actualice el botiquín.
 | `historial_tomas` | Tomas de un medicamento o de todos, con `desde`/`hasta` (AAAA-MM-DD) y `limite`. |
 | `proximos_a_caducar` | Los que caducan en los próximos `dias` (30 por defecto), con `dias_restantes`. No incluye los ya caducados. |
 | `retirar_caducados` | Caducados que aún tienen stock: los lista y, con `confirmar: true`, pone su stock a 0 y los oculta (ver abajo). |
+| `consultar_cima` | Ficha oficial de CIMA por `codigo` de la caja (cualquier formato) o `nregistro`: avisos, enlace al prospecto, `datos_para_crear` listos para `crear_medicamento` (con la caducidad del DataMatrix) y `en_botiquin` si ya hay iguales o parecidos. |
+| `buscar_en_cima` | Busca en CIMA por nombre o principio activo (por defecto solo comercializados); da el `nregistro` para `consultar_cima`. |
+| `leer_prospecto` | Prospecto (o ficha técnica) por secciones, en texto. Medicamento por `id` del botiquín, `nregistro` o `codigo`. Sin `seccion` lista las secciones; las largas se dividen en `parte`s de 6000 caracteres. |
+
+`crear_medicamento` y `actualizar_medicamento` aceptan también `cn` (en
+cualquier formato de la caja) y `nregistro`. Las herramientas de CIMA solo
+leen: para guardar, el modelo usa después `crear_medicamento` o
+`actualizar_medicamento`. Con `leer_prospecto` el modelo responde sobre
+posología, contraindicaciones o efectos adversos con el texto oficial en
+lugar de hacerlo de memoria.
 
 No hay herramientas de borrado: para retirar un medicamento se oculta
 (`activo: false`); borrar sigue siendo posible desde la web o la API REST.
@@ -140,6 +248,8 @@ ibuprofeno). `src/lib/similitud.ts` compara los nombres:
 - **Erratas:** las tolera palabra a palabra.
 - **Dosis:** la entiende ("1 g" = "1000 mg").
 - **Principio activo:** también lo compara.
+- **C.N. y nº de registro de CIMA:** si coinciden, es el mismo medicamento
+  aunque el nombre esté escrito distinto.
 
 Resultado:
 
@@ -162,7 +272,7 @@ parecidos.
 aparecen los que no contienen el texto literal pero podrían ser lo
 buscado: "ibuprufeno", "paracetamol 1000" para "Paracetamol 1g",
 "ibuprofeno" para "Espidifen". La búsqueda de la web y de la API REST no
-cambia.
+da sugerencias.
 
 **Retirar caducados.** `retirar_caducados` funciona en dos pasos. Sin
 `confirmar` solo lista los caducados con stock (ocultos o no) y no cambia
