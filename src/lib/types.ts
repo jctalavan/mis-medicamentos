@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { leerCodigo } from "@/lib/cima/codigos";
 
 // Mensajes de error por defecto de Zod en español (los que no tienen uno
 // propio). Es global: afecta al formulario, a la API REST y al servidor MCP.
@@ -40,6 +41,32 @@ export type UnidadValue = (typeof UNIDADES)[number]["value"];
 
 // ─── Schemas Zod ───────────────────────────────────────────────
 
+/**
+ * Código Nacional en cualquier formato de la caja (C.N. con o sin dígito de
+ * control, código de barras, DataMatrix…) → C.N. de 6 dígitos. "" se queda
+ * en "" (sin C.N.).
+ */
+export const codigoNacional = () =>
+  z
+    .string({ error: "Debe ser un texto con el Código Nacional" })
+    .trim()
+    .transform((valor, ctx) => {
+      if (!valor) return "";
+      const leido = leerCodigo(valor);
+      if (leido.ok) return leido.codigo.cn;
+      ctx.addIssue({ code: "custom", message: leido.error, input: valor });
+      return z.NEVER;
+    });
+
+/** Nº de registro de CIMA (AEMPS): cifras, como 51347 o 117251002. */
+export const numeroRegistro = () =>
+  z
+    .string({ error: "Debe ser un texto con el nº de registro" })
+    .trim()
+    .regex(/^(\d{1,12})?$/, {
+      error: "El nº de registro de CIMA son solo cifras, p. ej. 51347",
+    });
+
 export const medicamentoSchema = z.object({
   nombre: z.string().min(1, "El nombre es obligatorio"),
   principio_activo: z.string().optional().default(""),
@@ -50,6 +77,8 @@ export const medicamentoSchema = z.object({
   dosis: z.string().optional().default(""),
   indicaciones: z.string().optional().default(""),
   notas: z.string().optional().default(""),
+  cn: codigoNacional().optional().default(""),
+  nregistro: numeroRegistro().optional().default(""),
 });
 
 /** Valores ya validados (salida del esquema). */
@@ -84,6 +113,12 @@ export const medicamentoPatchSchema = z
     dosis: textoOpcional,
     indicaciones: textoOpcional,
     notas: textoOpcional,
+    cn: codigoNacional()
+      .nullable()
+      .transform((v) => v || null),
+    nregistro: numeroRegistro()
+      .nullable()
+      .transform((v) => v || null),
     activo: z.boolean(),
   })
   .partial()

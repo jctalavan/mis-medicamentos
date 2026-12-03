@@ -18,6 +18,10 @@ model Medicamento {
   dosis            String?
   indicaciones     String?
   notas            String?
+  /// Código Nacional de la caja (6 dígitos, sin el de control), según CIMA (AEMPS)
+  cn               String?
+  /// Nº de registro del medicamento en CIMA (AEMPS)
+  nregistro        String?
   activo           Boolean  @default(true)
   created_at       DateTime @default(now()) @db.Timestamptz()
   updated_at       DateTime @updatedAt @db.Timestamptz()
@@ -27,6 +31,8 @@ model Medicamento {
   @@index([nombre])
   @@index([activo])
   @@index([fecha_caducidad])
+  @@index([cn])
+  @@index([nregistro])
   @@map("medicamentos")
 }
 

@@ -69,6 +69,8 @@ export function medicamentoDetalle(m: Medicamento) {
     dosis: m.dosis,
     indicaciones: m.indicaciones,
     notas: m.notas,
+    cn: m.cn,
+    nregistro: m.nregistro,
     actualizado: isoDateTime(m.updated_at),
   };
 }

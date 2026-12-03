@@ -16,9 +16,11 @@ import { listAdministraciones } from "@/lib/services/administraciones";
 import {
   booleano,
   categoria,
+  codigoCaja,
   entero,
   fechaDia,
   idMedicamento,
+  numeroRegistroCima,
   parametros,
   stock,
   texto,
@@ -62,7 +64,7 @@ export function registerMedicamentoTools(server: McpServer) {
           .optional()
           .describe(
             "Nombre o parte del nombre a buscar, sin distinguir mayúsculas (p. ej. 'ibu' o 'ibuprofeno 600'). " +
-              "También sirve el principio activo. Omítelo para listar todos.",
+              "También sirve el principio activo o el código de la caja (C.N. o código de barras). Omítelo para listar todos.",
           ),
         categoria: categoria().optional(),
         incluir_caducados: booleano()
@@ -333,6 +335,17 @@ export function registerMedicamentoTools(server: McpServer) {
           .optional()
           .describe("Para qué sirve, p. ej. 'dolor de cabeza, fiebre'."),
         notas: texto(1000).optional().describe("Notas libres."),
+        cn: codigoCaja()
+          .optional()
+          .describe(
+            "Código Nacional de la caja (el 'cn' de consultar_cima). Vale cualquier formato: 712729, 712729.1, " +
+              "el código de barras o el DataMatrix; se guarda como C.N. de 6 dígitos.",
+          ),
+        nregistro: numeroRegistroCima()
+          .optional()
+          .describe(
+            "Nº de registro del medicamento en CIMA (el 'nregistro' de consultar_cima). Permite leer su prospecto.",
+          ),
       }),
       annotations: {
         readOnlyHint: false,
@@ -357,6 +370,8 @@ export function registerMedicamentoTools(server: McpServer) {
           dosis: args.dosis ?? "",
           indicaciones: args.indicaciones ?? "",
           notas: args.notas ?? "",
+          cn: args.cn ?? "",
+          nregistro: args.nregistro ?? "",
         });
 
         return ok({
@@ -421,6 +436,16 @@ export function registerMedicamentoTools(server: McpServer) {
         notas: textoBorrable(1000).describe(
           "Nuevas notas (sustituyen a las actuales), o null para borrarlas.",
         ),
+        cn: codigoCaja()
+          .nullable()
+          .optional()
+          .describe(
+            "Código Nacional de la caja en cualquier formato (712729, 712729.1, código de barras…), o null para quitarlo.",
+          ),
+        nregistro: numeroRegistroCima()
+          .nullable()
+          .optional()
+          .describe("Nº de registro de CIMA, o null para quitarlo."),
         activo: booleano()
           .optional()
           .describe(
