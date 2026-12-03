@@ -7,7 +7,8 @@ const INSTRUCTIONS = `Servidor del botiquín doméstico "Mis medicamentos".
 - Si una búsqueda devuelve varios medicamentos parecidos, pregunta al usuario cuál es antes de modificar nada.
 - "stock" es el número de unidades que quedan (comprimidos, ml, sobres...). Al registrar una toma se descuenta solo.
 - Fechas: caducidad en AAAA-MM-DD; tomas en AAAA-MM-DDTHH:MM (hora local).
-- No hay herramientas de borrado: para retirar un medicamento, márcalo como oculto (activo = false).`;
+- No hay herramientas de borrado: para retirar un medicamento, márcalo como oculto (activo = false).
+- Caducados con stock: retirar_caducados primero los lista; solo con confirmar = true, y tras preguntar al usuario, pone su stock a 0 y los oculta.`;
 
 /**
  * Crea un servidor MCP con todas las herramientas registradas. Es barato,

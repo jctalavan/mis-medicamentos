@@ -1,11 +1,14 @@
-import { format } from "date-fns";
 import type { McpServer } from "@modelcontextprotocol/server";
+import type { Medicamento } from "@/lib/types";
 import {
   createMedicamento,
   getMedicamentoById,
+  hoyISO,
+  listCaducadosConStock,
   listMedicamentos,
   listProximosACaducar,
   patchMedicamento,
+  retirarCaducados,
 } from "@/lib/services/medicamentos";
 import { listHistorialTomas } from "@/lib/services/administraciones";
 import {
@@ -22,6 +25,7 @@ import {
 } from "../schemas";
 import {
   handleToolError,
+  isoDate,
   medicamentoDetalle,
   medicamentoResumen,
   ok,
@@ -33,6 +37,11 @@ const NOT_FOUND =
   "no existe ningún medicamento con ese id. Búscalo con buscar_medicamentos para obtener el id correcto.";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** Días desde `hoy` (AAAA-MM-DD) hasta una fecha DATE; negativo si ya pasó. */
+function diasHasta(fecha: Date, hoy: string): number {
+  return Math.round((fecha.getTime() - new Date(hoy).getTime()) / DIA_MS);
+}
 
 export function registerMedicamentoTools(server: McpServer) {
   server.registerTool(
@@ -118,19 +127,15 @@ export function registerMedicamentoTools(server: McpServer) {
     {
       title: "Próximos a caducar",
       description:
-        "Lista los medicamentos que caducan en los próximos N días y, por defecto, también los ya caducados, " +
-        "ordenados de la caducidad más cercana a la más lejana. Cada uno indica dias_restantes " +
-        "(negativo si ya caducó) y estado ('caducado' o 'caduca_pronto'). " +
-        "Los medicamentos sin fecha de caducidad no aparecen.",
+        "Lista los medicamentos que aún no han caducado pero caducan en los próximos N días, " +
+        "de la caducidad más cercana a la más lejana, con los dias_restantes de cada uno. " +
+        "No incluye los ya caducados (para esos está retirar_caducados) ni los que no tienen fecha de caducidad.",
       inputSchema: parametros({
         dias: entero(0, 365)
           .default(30)
           .describe(
-            "Ventana en días a partir de hoy (0 = solo hoy). Por defecto 30.",
+            "Ventana en días a partir de hoy (0 = solo los que caducan hoy). Por defecto 30.",
           ),
-        incluir_caducados: booleano()
-          .default(true)
-          .describe("Incluir los que ya han caducado. Por defecto true."),
         incluir_ocultos: booleano()
           .default(false)
           .describe("Incluir los ocultos (activo = false). Por defecto false."),
@@ -139,30 +144,110 @@ export function registerMedicamentoTools(server: McpServer) {
     },
     async (args) => {
       try {
-        const hoy = format(new Date(), "yyyy-MM-dd");
-        const hoyMs = new Date(hoy).getTime();
+        const hoy = hoyISO();
         const medicamentos = await listProximosACaducar({
           hoy,
           dias: args.dias,
-          incluirCaducados: args.incluir_caducados,
           incluirOcultos: args.incluir_ocultos,
         });
         return ok({
           hoy,
           total: medicamentos.length,
-          medicamentos: medicamentos.map((m) => {
-            const dias = Math.round(
-              (m.fecha_caducidad!.getTime() - hoyMs) / DIA_MS,
-            );
-            return {
-              ...medicamentoResumen(m),
-              dias_restantes: dias,
-              estado: dias < 0 ? "caducado" : "caduca_pronto",
-            };
+          medicamentos: medicamentos.map((m) => ({
+            ...medicamentoResumen(m),
+            dias_restantes: diasHasta(m.fecha_caducidad!, hoy),
+          })),
+          ...(medicamentos.length === 0 && {
+            mensaje: `Ningún medicamento caduca en los próximos ${args.dias} días.`,
           }),
         });
       } catch (error) {
         return handleToolError(error, "consultar las caducidades", NOT_FOUND);
+      }
+    },
+  );
+
+  server.registerTool(
+    "retirar_caducados",
+    {
+      title: "Retirar caducados",
+      description:
+        "Gestiona los medicamentos ya caducados a los que todavía les queda stock. Funciona en dos pasos: " +
+        "1) Sin confirmar (o confirmar = false) solo los lista, sin cambiar nada; enséñaselos al usuario. " +
+        "2) Si el usuario está de acuerdo, llama otra vez con confirmar = true para retirarlos: " +
+        "su stock pasa a 0 y se ocultan (activo = false). No se borra nada y el historial de tomas se conserva. " +
+        "Con 'ids' se retiran solo esos; sin 'ids', todos los de la lista.",
+      inputSchema: parametros({
+        confirmar: booleano()
+          .default(false)
+          .describe(
+            "false (por defecto): solo listar. true: retirarlos de verdad. Pon true solo si el usuario lo ha confirmado.",
+          ),
+        ids: idMedicamento()
+          .array()
+          .min(1, { error: "Si envías 'ids', incluye al menos uno" })
+          .max(100)
+          .optional()
+          .describe(
+            "Ids de los medicamentos a retirar, sacados de la lista del primer paso. Omítelo para retirar todos los de la lista.",
+          ),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ confirmar, ids }) => {
+      try {
+        const hoy = hoyISO();
+        const resumen = (m: Medicamento) => ({
+          ...medicamentoResumen(m),
+          dias_caducado: -diasHasta(m.fecha_caducidad!, hoy),
+        });
+
+        if (!confirmar) {
+          const caducados = (await listCaducadosConStock(hoy)).filter(
+            (m) => !ids || ids.includes(m.id),
+          );
+          return ok({
+            hoy,
+            total: caducados.length,
+            caducados_con_stock: caducados.map(resumen),
+            mensaje:
+              caducados.length === 0
+                ? "No hay medicamentos caducados con stock. No hay nada que retirar."
+                : "No se ha modificado nada. Para retirarlos (stock a 0 y ocultos), confírmalo con el usuario y " +
+                  "vuelve a llamar con confirmar = true (y los 'ids' si solo quiere algunos).",
+          });
+        }
+
+        const retirados = await retirarCaducados(ids, hoy);
+        const noRetirados = (ids ?? []).filter(
+          (id) => !retirados.some((m) => m.id === id),
+        );
+        return ok({
+          total_retirados: retirados.length,
+          retirados: retirados.map((m) => ({
+            id: m.id,
+            nombre: m.nombre,
+            fecha_caducidad: isoDate(m.fecha_caducidad),
+            stock_retirado: m.cantidad,
+            unidad: m.unidad,
+          })),
+          ...(noRetirados.length > 0 && {
+            no_retirados: noRetirados,
+            aviso:
+              "Estos ids no se han retirado porque no existen, no están caducados o ya no tienen stock.",
+          }),
+          mensaje:
+            retirados.length > 0
+              ? "Stock puesto a 0 y medicamentos ocultos. Recuerda llevarlos a un punto SIGRE de la farmacia."
+              : "No había nada que retirar: no se ha modificado ningún medicamento.",
+        });
+      } catch (error) {
+        return handleToolError(error, "retirar los caducados", NOT_FOUND);
       }
     },
   );

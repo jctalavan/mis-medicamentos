@@ -63,39 +63,89 @@ export function listMedicamentos(filters: Partial<MedicamentoFilters> = {}) {
   });
 }
 
+/** Fecha de hoy (zona horaria del servidor) en formato AAAA-MM-DD. */
+export function hoyISO() {
+  return format(new Date(), "yyyy-MM-dd");
+}
+
+/**
+ * `fecha_caducidad` es una columna DATE que Prisma maneja como medianoche
+ * UTC, así que se compara contra fechas construidas igual.
+ */
+function fechaDb(dia: string) {
+  return new Date(dia);
+}
+
 export interface ProximosACaducarFilters {
   /** Fecha de hoy en formato AAAA-MM-DD (la del servidor si se omite). */
   hoy?: string;
   /** Ventana en días a partir de hoy (incluida la fecha límite). */
   dias: number;
-  /** Incluir también los que ya han caducado. */
-  incluirCaducados: boolean;
   /** Incluir los medicamentos ocultos (activo = false). */
   incluirOcultos: boolean;
 }
 
 /**
- * Medicamentos cuya caducidad cae en los próximos `dias` días (y, si se
- * pide, los ya caducados), ordenados de la caducidad más cercana a la más
- * lejana. Los que no tienen fecha de caducidad nunca aparecen.
- *
- * `fecha_caducidad` es una columna DATE que Prisma maneja como medianoche
- * UTC, así que se compara contra fechas construidas igual.
+ * Medicamentos que aún no han caducado pero lo harán en los próximos `dias`
+ * días, de la caducidad más cercana a la más lejana. Los ya caducados y los
+ * que no tienen fecha de caducidad no aparecen.
  */
 export function listProximosACaducar(filters: ProximosACaducarFilters) {
-  const hoy = new Date(filters.hoy ?? format(new Date(), "yyyy-MM-dd"));
+  const hoy = fechaDb(filters.hoy ?? hoyISO());
   const limite = new Date(hoy);
   limite.setUTCDate(limite.getUTCDate() + filters.dias);
 
   return prisma.medicamento.findMany({
     where: {
-      fecha_caducidad: {
-        ...(filters.incluirCaducados ? {} : { gte: hoy }),
-        lte: limite,
-      },
+      fecha_caducidad: { gte: hoy, lte: limite },
       ...(filters.incluirOcultos ? {} : { activo: true }),
     },
     orderBy: [{ fecha_caducidad: "asc" }, { nombre: "asc" }],
+  });
+}
+
+/** Caducados (fecha anterior a hoy) a los que aún les queda stock. */
+function whereCaducadosConStock(hoy: string): Prisma.MedicamentoWhereInput {
+  return { fecha_caducidad: { lt: fechaDb(hoy) }, cantidad: { gt: 0 } };
+}
+
+/**
+ * Medicamentos caducados que todavía tienen stock (estén ocultos o no),
+ * del que caducó antes al más reciente.
+ */
+export function listCaducadosConStock(hoy: string = hoyISO()) {
+  return prisma.medicamento.findMany({
+    where: whereCaducadosConStock(hoy),
+    orderBy: [{ fecha_caducidad: "asc" }, { nombre: "asc" }],
+  });
+}
+
+/**
+ * Retira medicamentos caducados con stock: pone el stock a 0 y los oculta.
+ * No borra nada, así que el historial de tomas se conserva.
+ *
+ * Si se pasan `ids`, solo se retiran esos (y solo si siguen cumpliendo la
+ * condición); sin `ids`, todos los caducados con stock. Devuelve los
+ * medicamentos retirados tal y como estaban antes (con el stock que tenían).
+ */
+export function retirarCaducados(ids?: string[], hoy: string = hoyISO()) {
+  const where: Prisma.MedicamentoWhereInput = {
+    ...whereCaducadosConStock(hoy),
+    ...(ids && { id: { in: ids } }),
+  };
+
+  return prisma.$transaction(async (tx) => {
+    const retirados = await tx.medicamento.findMany({
+      where,
+      orderBy: [{ fecha_caducidad: "asc" }, { nombre: "asc" }],
+    });
+    if (retirados.length > 0) {
+      await tx.medicamento.updateMany({
+        where: { id: { in: retirados.map((m) => m.id) } },
+        data: { cantidad: 0, activo: false },
+      });
+    }
+    return retirados;
   });
 }
 
