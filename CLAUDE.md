@@ -146,6 +146,9 @@ para que las horas sean deterministas). Tres proyectos:
 - Fechas: en `db` usa días relativos (`dia(n)`) o pasa `hoy` a los
   servicios que lo admiten; en `ui`, `fijarAhora()` (solo falsea `Date`).
   En jsdom, los `<input type="date">` se rellenan con `fireEvent.change`.
+- CI: `.github/workflows/ci.yml` (push a `main` y PR) ejecuta `tsc`,
+  `eslint src tests`, `npm test` y `next build` en Node 24. Si añades una
+  comprobación aquí, añádela también allí.
 - Funcionalidad nueva → tests en el proyecto que corresponda. Los casos de
   `similitud` verificados con el usuario están en
   `tests/unit/similitud.test.ts`: añade ahí los nuevos.

@@ -47,6 +47,9 @@ migraciones y lo paran al terminar; nunca usan `DATABASE_URL`. Para usar
 otra base de datos de pruebas, define `TEST_DATABASE_URL` (se vacía en cada
 test).
 
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta en cada push a `main` y
+en cada PR la comprobación de tipos, ESLint, todos los tests y el build.
+
 ## API REST
 
 Todas las rutas requieren la API key en una de estas cabeceras:
