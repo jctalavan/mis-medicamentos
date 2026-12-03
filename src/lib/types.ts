@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+// Mensajes de error por defecto de Zod en español (los que no tienen uno
+// propio). Es global: afecta al formulario, a la API REST y al servidor MCP.
+z.config(z.locales.es());
+
 // Re-export Prisma generated types
 export type { Medicamento, Administracion } from "@prisma/client";
 
@@ -48,7 +52,10 @@ export const medicamentoSchema = z.object({
   notas: z.string().optional().default(""),
 });
 
-export type MedicamentoFormData = z.infer<typeof medicamentoSchema>;
+/** Valores ya validados (salida del esquema). */
+export type MedicamentoFormData = z.output<typeof medicamentoSchema>;
+/** Lo que recibe el esquema (p. ej. el formulario, con `cantidad` sin convertir). */
+export type MedicamentoFormInput = z.input<typeof medicamentoSchema>;
 
 /** Texto opcional en un PATCH: "" o null borran el valor. */
 const textoOpcional = z
@@ -65,13 +72,12 @@ const textoOpcional = z
  * nunca se sobrescribe.
  */
 export const medicamentoPatchSchema = z
-  .object({
+  .strictObject({
     nombre: z.string().trim().min(1, "El nombre no puede estar vacío"),
     principio_activo: textoOpcional,
     categoria: textoOpcional,
-    fecha_caducidad: z
-      .string()
-      .date("Formato de fecha esperado: AAAA-MM-DD")
+    fecha_caducidad: z.iso
+      .date({ error: "Formato de fecha esperado: AAAA-MM-DD" })
       .nullable(),
     cantidad: z.number().int().min(0, "La cantidad no puede ser negativa"),
     unidad: z.string().trim().min(1),
@@ -81,20 +87,19 @@ export const medicamentoPatchSchema = z
     activo: z.boolean(),
   })
   .partial()
-  .strict()
   .refine((data) => Object.keys(data).length > 0, {
-    message: "Debes enviar al menos un campo a modificar",
+    error: "Debes enviar al menos un campo a modificar",
   });
 
-export type MedicamentoPatchData = z.infer<typeof medicamentoPatchSchema>;
+export type MedicamentoPatchData = z.output<typeof medicamentoPatchSchema>;
 
 export const administracionSchema = z.object({
-  medicamento_id: z.string().uuid("medicamento_id debe ser un UUID"),
+  medicamento_id: z.uuid({ error: "medicamento_id debe ser un UUID" }),
   fecha: z
     .string()
     .min(1, "La fecha es obligatoria")
     .refine((v) => !Number.isNaN(new Date(v).getTime()), {
-      message: "Fecha inválida. Usa formato ISO 8601, p. ej. 2026-12-01T09:00",
+      error: "Fecha inválida. Usa formato ISO 8601, p. ej. 2026-12-01T09:00",
     }),
   notas: z.string().optional().default(""),
   cantidad: z.coerce
@@ -105,7 +110,7 @@ export const administracionSchema = z.object({
   descontar_stock: z.boolean().default(true),
 });
 
-export type AdministracionFormData = z.infer<typeof administracionSchema>;
+export type AdministracionFormData = z.output<typeof administracionSchema>;
 export type AdministracionInput = z.input<typeof administracionSchema>;
 
 // ─── Filtros ───────────────────────────────────────────────────

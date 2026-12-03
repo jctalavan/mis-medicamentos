@@ -17,6 +17,7 @@ import {
 import {
   medicamentoSchema,
   type MedicamentoFormData,
+  type MedicamentoFormInput,
   type Medicamento,
   CATEGORIAS,
   UNIDADES,
@@ -41,7 +42,7 @@ export function MedicamentoForm({
     setValue,
     watch,
     formState: { errors },
-  } = useForm<MedicamentoFormData>({
+  } = useForm<MedicamentoFormInput, unknown, MedicamentoFormData>({
     resolver: zodResolver(medicamentoSchema),
     defaultValues: {
       nombre: defaultValues?.nombre ?? "",

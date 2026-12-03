@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   createAdministracion,
@@ -6,6 +5,7 @@ import {
 } from "@/lib/services/administraciones";
 import {
   booleano,
+  entero,
   fechaDia,
   fechaHora,
   idMedicamento,
@@ -26,7 +26,7 @@ export function registerAdministracionTools(server: McpServer) {
         "Lista las tomas registradas, de la más reciente a la más antigua. Sin medicamento_id devuelve " +
         "las de todos los medicamentos. Úsala para responder '¿cuándo tomé...?' o '¿qué he tomado hoy?'.",
       inputSchema: parametros({
-        medicamento_id: idMedicamento
+        medicamento_id: idMedicamento()
           .optional()
           .describe(
             "Id (UUID) del medicamento, obtenido con buscar_medicamentos. Omítelo para ver las tomas de todos.",
@@ -39,11 +39,7 @@ export function registerAdministracionTools(server: McpServer) {
         hasta: fechaDia()
           .optional()
           .describe("Solo tomas hasta este día (AAAA-MM-DD, incluido)."),
-        limite: z
-          .number({ invalid_type_error: "Debe ser un número entero" })
-          .int("Debe ser un número entero")
-          .min(1, "Mínimo 1")
-          .max(100, "Máximo 100")
+        limite: entero(1, 100)
           .default(20)
           .describe(
             "Número máximo de tomas a devolver (1-100). Por defecto 20.",
@@ -106,17 +102,13 @@ export function registerAdministracionTools(server: McpServer) {
         "(nunca baja de 0). Necesita el id del medicamento (obtenlo con buscar_medicamentos). " +
         "Si no se indica fecha, se registra con la fecha y hora actuales. Devuelve el stock que queda.",
       inputSchema: parametros({
-        medicamento_id: idMedicamento,
-        cantidad: z
-          .number({ invalid_type_error: "Debe ser un número entero" })
-          .int("Debe ser un número entero")
-          .min(1, "La cantidad mínima es 1")
-          .max(1000, "Cantidad demasiado alta")
+        medicamento_id: idMedicamento(),
+        cantidad: entero(1, 1000)
           .default(1)
           .describe(
             "Unidades tomadas, en la unidad del medicamento (p. ej. 1 comprimido, 2 sobres, 5 ml). Por defecto 1.",
           ),
-        fecha: fechaHora
+        fecha: fechaHora()
           .optional()
           .describe(
             "Cuándo se tomó, en hora local: AAAA-MM-DDTHH:MM (p. ej. 2026-12-01T09:00). Omítela si fue ahora.",

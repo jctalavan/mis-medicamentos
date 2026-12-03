@@ -4,14 +4,18 @@ import { CATEGORIAS, UNIDADES } from "@/lib/types";
 // Piezas Zod reutilizadas por las herramientas MCP.
 //
 // Son deliberadamente más estrictas que las de la API REST (enums cerrados,
-// objetos `.strict()`, sin coerción de tipos) y cada campo lleva
+// objetos estrictos, sin coerción de tipos) y cada campo lleva
 // `.describe()`, que acaba en el JSON Schema que ve el modelo. Así un modelo
 // pequeño recibe un error claro en vez de guardar datos inventados.
 //
-// Las piezas que pueden repetirse dentro de un mismo esquema son funciones:
-// si se reutiliza la misma instancia, el JSON Schema generado usa `$ref`, y
-// algunos runtimes locales (gramáticas de llama.cpp, Ollama...) no lo
-// resuelven bien.
+// Las piezas que admiten parámetros son funciones para que cada uso sea una
+// instancia propia con su propia descripción.
+
+/** Mensaje distinto cuando falta el campo y cuando tiene un valor erróneo. */
+const siFalta =
+  (falta: string, invalido: string) =>
+  (issue: { input?: unknown }): string =>
+    issue.input === undefined ? falta : invalido;
 
 /**
  * Objeto que rechaza parámetros desconocidos indicando cuáles sobran y
@@ -19,59 +23,53 @@ import { CATEGORIAS, UNIDADES } from "@/lib/types";
  */
 export function parametros<T extends z.ZodRawShape>(shape: T) {
   const permitidos = Object.keys(shape).join(", ");
-  return z
-    .object(shape, {
-      errorMap: (issue, ctx) =>
-        issue.code === "unrecognized_keys"
-          ? {
-              message: `Parámetros no admitidos: ${issue.keys.join(", ")}. Admitidos: ${permitidos}`,
-            }
-          : { message: ctx.defaultError },
-    })
-    .strict();
+  return z.strictObject(shape, {
+    error: (issue) =>
+      issue.code === "unrecognized_keys"
+        ? `Parámetros no admitidos: ${issue.keys.join(", ")}. Admitidos: ${permitidos}`
+        : undefined,
+  });
 }
 
 export const booleano = () =>
   z.boolean({
-    invalid_type_error: "Debe ser un booleano JSON: true o false, sin comillas",
+    error: "Debe ser un booleano JSON: true o false, sin comillas",
   });
 
-const CATEGORIA_VALUES = CATEGORIAS.map((c) => c.value) as [
-  string,
-  ...string[],
-];
-const UNIDAD_VALUES = UNIDADES.map((u) => u.value) as [string, ...string[]];
+const CATEGORIA_VALUES = CATEGORIAS.map((c) => c.value);
+const UNIDAD_VALUES = UNIDADES.map((u) => u.value);
 
-export const idMedicamento = z
-  .string()
-  .uuid(
-    "Debe ser el id (UUID) de un medicamento; obtenlo con buscar_medicamentos",
-  )
-  .describe(
-    "Id del medicamento (UUID, p. ej. 3f2b8c1e-...). Obtenlo antes con buscar_medicamentos; no lo inventes.",
-  );
+export const idMedicamento = () =>
+  z
+    .uuid({
+      error: siFalta(
+        "Falta el id del medicamento; obtenlo con buscar_medicamentos",
+        "Debe ser el id (UUID) de un medicamento; obtenlo con buscar_medicamentos",
+      ),
+    })
+    .describe(
+      "Id del medicamento (UUID, p. ej. 3f2b8c1e-...). Obtenlo antes con buscar_medicamentos; no lo inventes.",
+    );
 
-export const categoria = z
-  .enum(CATEGORIA_VALUES, {
-    errorMap: () => ({
-      message: `Categoría no válida. Valores permitidos: ${CATEGORIA_VALUES.join(", ")}`,
-    }),
-  })
-  .describe(`Categoría. Uno de: ${CATEGORIA_VALUES.join(", ")}`);
+export const categoria = () =>
+  z
+    .enum(CATEGORIA_VALUES, {
+      error: `Categoría no válida. Valores permitidos: ${CATEGORIA_VALUES.join(", ")}`,
+    })
+    .describe(`Categoría. Uno de: ${CATEGORIA_VALUES.join(", ")}`);
 
-export const unidad = z
-  .enum(UNIDAD_VALUES, {
-    errorMap: () => ({
-      message: `Unidad no válida. Valores permitidos: ${UNIDAD_VALUES.join(", ")}`,
-    }),
-  })
-  .describe(
-    `Unidad en la que se cuenta el stock. Uno de: ${UNIDAD_VALUES.join(", ")}`,
-  );
+export const unidad = () =>
+  z
+    .enum(UNIDAD_VALUES, {
+      error: `Unidad no válida. Valores permitidos: ${UNIDAD_VALUES.join(", ")}`,
+    })
+    .describe(
+      `Unidad en la que se cuenta el stock. Uno de: ${UNIDAD_VALUES.join(", ")}`,
+    );
 
 /** Fecha de calendario AAAA-MM-DD (valida también que exista, p. ej. no 2026-02-30). */
 export const fechaDia = () =>
-  z.string().date("Fecha no válida. Formato esperado: AAAA-MM-DD");
+  z.iso.date({ error: "Fecha no válida. Formato esperado: AAAA-MM-DD" });
 
 const FECHA_HORA_RE =
   /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
@@ -90,16 +88,20 @@ function esFechaHoraReal(v: string): boolean {
 }
 
 /** Fecha y hora ISO 8601 con al menos horas y minutos. */
-export const fechaHora = z
-  .string()
-  .regex(
-    FECHA_HORA_RE,
-    "Fecha y hora no válidas. Formato esperado: AAAA-MM-DDTHH:MM, p. ej. 2026-12-01T09:00",
-  )
-  .refine(esFechaHoraReal, { message: "Esa fecha u hora no existe" });
+export const fechaHora = () =>
+  z
+    .string({ error: "Debe ser un texto con la fecha y hora" })
+    .regex(FECHA_HORA_RE, {
+      error:
+        "Fecha y hora no válidas. Formato esperado: AAAA-MM-DDTHH:MM, p. ej. 2026-12-01T09:00",
+    })
+    .refine(esFechaHoraReal, { error: "Esa fecha u hora no existe" });
 
 export const texto = (max: number) =>
-  z.string().trim().max(max, `Máximo ${max} caracteres`);
+  z
+    .string({ error: siFalta("Campo obligatorio", "Debe ser un texto") })
+    .trim()
+    .max(max, { error: `Máximo ${max} caracteres` });
 
 /**
  * Texto opcional en una actualización: `null` o `""` lo borran, omitirlo lo
@@ -111,8 +113,12 @@ export const textoBorrable = (max: number) =>
     .optional()
     .transform((v) => (v === "" ? null : v));
 
-export const stock = z
-  .number({ invalid_type_error: "Debe ser un número entero, no un texto" })
-  .int("Debe ser un número entero")
-  .min(0, "No puede ser negativo")
-  .max(100000, "Valor demasiado alto");
+/** Número entero en un rango, con mensajes que un modelo pequeño entienda. */
+export const entero = (min: number, max: number) =>
+  z
+    .number({ error: "Debe ser un número entero (sin comillas)" })
+    .int({ error: "Debe ser un número entero" })
+    .min(min, { error: `Mínimo ${min}` })
+    .max(max, { error: `Máximo ${max}` });
+
+export const stock = () => entero(0, 100000);

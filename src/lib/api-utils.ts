@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import type { ZodError } from "zod";
+import { z } from "zod";
 
 /** Respuesta JSON de error homogénea para la API. */
 export function jsonError(message: string, status: number, extra?: object) {
   return NextResponse.json({ error: message, ...extra }, { status });
 }
 
-export function validationError(error: ZodError) {
-  const { formErrors, fieldErrors } = error.flatten();
+export function validationError(error: z.ZodError) {
+  const { formErrors, fieldErrors } = z.flattenError(error);
   return jsonError("Datos inválidos", 400, {
     details: formErrors.length ? { ...fieldErrors, _: formErrors } : fieldErrors,
   });

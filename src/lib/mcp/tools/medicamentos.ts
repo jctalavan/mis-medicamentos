@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { format } from "date-fns";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -12,6 +11,7 @@ import { listHistorialTomas } from "@/lib/services/administraciones";
 import {
   booleano,
   categoria,
+  entero,
   fechaDia,
   idMedicamento,
   parametros,
@@ -49,7 +49,7 @@ export function registerMedicamentoTools(server: McpServer) {
           .describe(
             "Parte del nombre comercial a buscar, sin distinguir mayúsculas (p. ej. 'ibu'). Omítelo para listar todos.",
           ),
-        categoria: categoria.optional(),
+        categoria: categoria().optional(),
         incluir_caducados: booleano()
           .default(false)
           .describe("true para incluir también los medicamentos ya caducados."),
@@ -92,7 +92,7 @@ export function registerMedicamentoTools(server: McpServer) {
       description:
         "Devuelve la ficha completa de un medicamento (dosis, indicaciones, notas, stock, caducidad) " +
         "y sus 5 tomas más recientes. Necesita el id, que se obtiene con buscar_medicamentos.",
-      inputSchema: parametros({ id: idMedicamento }),
+      inputSchema: parametros({ id: idMedicamento() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ id }) => {
@@ -123,11 +123,7 @@ export function registerMedicamentoTools(server: McpServer) {
         "(negativo si ya caducó) y estado ('caducado' o 'caduca_pronto'). " +
         "Los medicamentos sin fecha de caducidad no aparecen.",
       inputSchema: parametros({
-        dias: z
-          .number({ invalid_type_error: "Debe ser un número entero de días" })
-          .int("Debe ser un número entero de días")
-          .min(0, "No puede ser negativo")
-          .max(365, "Máximo 365 días")
+        dias: entero(0, 365)
           .default(30)
           .describe(
             "Ventana en días a partir de hoy (0 = solo hoy). Por defecto 30.",
@@ -186,19 +182,19 @@ export function registerMedicamentoTools(server: McpServer) {
         principio_activo: texto(200)
           .optional()
           .describe("Principio activo, p. ej. 'ibuprofeno'."),
-        categoria: categoria.optional(),
+        categoria: categoria().optional(),
         fecha_caducidad: fechaDia()
           .optional()
           .describe("Fecha de caducidad en formato AAAA-MM-DD."),
-        stock: stock
+        stock: stock()
           .default(1)
           .describe(
             "Unidades que hay ahora mismo (entero >= 0, en la unidad indicada). Por defecto 1.",
           ),
-        unidad: unidad
+        unidad: unidad()
           .default("comprimidos")
           .describe(
-            `Unidad del stock. Por defecto 'comprimidos'. Uno de: ${unidad.options.join(", ")}`,
+            `Unidad del stock. Por defecto 'comprimidos'. Uno de: ${unidad().options.join(", ")}`,
           ),
         dosis: texto(1000)
           .optional()
@@ -263,7 +259,7 @@ export function registerMedicamentoTools(server: McpServer) {
         "Para retirar un medicamento sin borrarlo, envía activo = false. " +
         "No la uses para registrar que alguien se ha tomado algo: para eso está registrar_toma, que ya descuenta el stock.",
       inputSchema: parametros({
-        id: idMedicamento,
+        id: idMedicamento(),
         nombre: texto(200)
           .min(1, "El nombre no puede estar vacío")
           .optional()
@@ -271,11 +267,11 @@ export function registerMedicamentoTools(server: McpServer) {
         principio_activo: textoBorrable(200).describe(
           "Nuevo principio activo, o null para borrarlo.",
         ),
-        categoria: categoria
+        categoria: categoria()
           .nullable()
           .optional()
           .describe(
-            `Nueva categoría, o null para quitarla. Uno de: ${categoria.options.join(", ")}`,
+            `Nueva categoría, o null para quitarla. Uno de: ${categoria().options.join(", ")}`,
           ),
         fecha_caducidad: fechaDia()
           .nullable()
@@ -283,13 +279,13 @@ export function registerMedicamentoTools(server: McpServer) {
           .describe(
             "Nueva fecha de caducidad (AAAA-MM-DD), o null para quitarla.",
           ),
-        stock: stock
+        stock: stock()
           .optional()
           .describe(
             "Nuevo stock TOTAL (entero >= 0). Sustituye al actual, no se suma. " +
               "Úsalo al reponer o al hacer recuento.",
           ),
-        unidad: unidad.optional(),
+        unidad: unidad().optional(),
         dosis: textoBorrable(1000).describe(
           "Nueva dosis habitual, o null para borrarla.",
         ),
