@@ -5,6 +5,7 @@ import { registerAdministracionTools } from "./tools/administraciones";
 const INSTRUCTIONS = `Servidor del botiquín doméstico "Mis medicamentos".
 - Casi todas las herramientas necesitan el id (UUID) del medicamento: obtenlo siempre con buscar_medicamentos; nunca lo inventes.
 - Si una búsqueda devuelve varios medicamentos parecidos, pregunta al usuario cuál es antes de modificar nada.
+- Puede haber varios con el mismo nombre (cajas con distinta caducidad). registrar_toma no registra nada en ese caso hasta que confirmes, con confirmar = true, el que ha elegido el usuario.
 - "stock" es el número de unidades que quedan (comprimidos, ml, sobres...). Al registrar una toma se descuenta solo.
 - Fechas: caducidad en AAAA-MM-DD; tomas en AAAA-MM-DDTHH:MM (hora local).
 - No hay herramientas de borrado: para retirar un medicamento, márcalo como oculto (activo = false).

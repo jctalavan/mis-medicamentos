@@ -6,11 +6,12 @@ import {
   hoyISO,
   listCaducadosConStock,
   listMedicamentos,
+  listMismoNombre,
   listProximosACaducar,
   patchMedicamento,
   retirarCaducados,
 } from "@/lib/services/medicamentos";
-import { listHistorialTomas } from "@/lib/services/administraciones";
+import { listAdministraciones } from "@/lib/services/administraciones";
 import {
   booleano,
   categoria,
@@ -99,8 +100,10 @@ export function registerMedicamentoTools(server: McpServer) {
     {
       title: "Ver medicamento",
       description:
-        "Devuelve la ficha completa de un medicamento (dosis, indicaciones, notas, stock, caducidad) " +
-        "y sus 5 tomas más recientes. Necesita el id, que se obtiene con buscar_medicamentos.",
+        "Devuelve la ficha completa de un medicamento (dosis, indicaciones, notas, stock, caducidad), " +
+        "todo su historial de tomas (de la más reciente a la más antigua) y, si los hay, " +
+        "los demás medicamentos con el mismo nombre (p. ej. otra caja con distinta caducidad). " +
+        "Necesita el id, que se obtiene con buscar_medicamentos.",
       inputSchema: parametros({ id: idMedicamento() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -108,13 +111,18 @@ export function registerMedicamentoTools(server: McpServer) {
       try {
         const medicamento = await getMedicamentoById(id);
         if (!medicamento) return toolError(NOT_FOUND);
-        const tomas = await listHistorialTomas({
-          medicamentoId: id,
-          limite: 5,
-        });
+        const [tomas, mismoNombre] = await Promise.all([
+          listAdministraciones(id),
+          listMismoNombre(medicamento.nombre, { excluirId: id }),
+        ]);
         return ok({
           ...medicamentoDetalle(medicamento),
-          ultimas_tomas: tomas.map(tomaResumen),
+          total_tomas: tomas.length,
+          tomas: tomas.map(tomaResumen),
+          ...(mismoNombre.length > 0 && {
+            otros_con_mismo_nombre: mismoNombre.map(medicamentoResumen),
+            aviso: `Hay ${mismoNombre.length} medicamento(s) más con el mismo nombre. Al registrar tomas o cambiar el stock, asegúrate de usar el id correcto.`,
+          }),
         });
       } catch (error) {
         return handleToolError(error, "obtener el medicamento", NOT_FOUND);
@@ -298,15 +306,9 @@ export function registerMedicamentoTools(server: McpServer) {
     },
     async (args) => {
       try {
-        // Aviso (no bloqueo) si ya hay uno con el mismo nombre: un modelo
-        // que reintenta una llamada podría crear duplicados.
-        const mismoNombre = (
-          await listMedicamentos({
-            search: args.nombre,
-            mostrarCaducados: true,
-            mostrarOcultos: true,
-          })
-        ).filter((m) => m.nombre.toLowerCase() === args.nombre.toLowerCase());
+        // Aviso (no bloqueo) si ya hay alguno con el mismo nombre: puede ser
+        // otra caja legítima o un duplicado por un reintento del modelo.
+        const mismoNombre = await listMismoNombre(args.nombre);
 
         const medicamento = await createMedicamento({
           nombre: args.nombre,
@@ -323,9 +325,10 @@ export function registerMedicamentoTools(server: McpServer) {
         return ok({
           creado: medicamentoDetalle(medicamento),
           ...(mismoNombre.length > 0 && {
+            ya_existian_con_mismo_nombre: mismoNombre.map(medicamentoResumen),
             aviso:
-              `Ya existía otro medicamento con el mismo nombre (id ${mismoNombre[0].id}). ` +
-              "Si era el mismo, el nuevo sobra: ocúltalo con actualizar_medicamento (activo = false).",
+              `Ya existían ${mismoNombre.length} medicamento(s) con el mismo nombre (listados arriba). ` +
+              "Si es otra caja distinta, está bien. Si era el mismo, el nuevo sobra: ocúltalo con actualizar_medicamento (activo = false).",
           }),
         });
       } catch (error) {

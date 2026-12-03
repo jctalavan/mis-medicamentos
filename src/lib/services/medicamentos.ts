@@ -149,6 +149,28 @@ export function retirarCaducados(ids?: string[], hoy: string = hoyISO()) {
   });
 }
 
+/**
+ * Medicamentos con exactamente el mismo nombre (sin distinguir mayúsculas),
+ * p. ej. dos cajas del mismo medicamento con distinta caducidad. Ordenados
+ * de la caducidad más cercana a la más lejana (los sin fecha, al final).
+ */
+export function listMismoNombre(
+  nombre: string,
+  opciones: { excluirId?: string; soloActivos?: boolean } = {},
+) {
+  return prisma.medicamento.findMany({
+    where: {
+      nombre: { equals: nombre.trim(), mode: "insensitive" },
+      ...(opciones.excluirId && { id: { not: opciones.excluirId } }),
+      ...(opciones.soloActivos && { activo: true }),
+    },
+    orderBy: [
+      { fecha_caducidad: { sort: "asc", nulls: "last" } },
+      { created_at: "asc" },
+    ],
+  });
+}
+
 export function getMedicamentoById(id: string) {
   return prisma.medicamento.findUnique({ where: { id } });
 }
