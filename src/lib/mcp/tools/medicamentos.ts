@@ -7,6 +7,7 @@ import {
   listCaducadosConStock,
   listMedicamentos,
   listParecidos,
+  type MedicamentoParecido,
   listProximosACaducar,
   patchMedicamento,
   retirarCaducados,
@@ -53,12 +54,15 @@ export function registerMedicamentoTools(server: McpServer) {
       description:
         "Lista los medicamentos del botiquín, ordenados por nombre. Úsala para saber qué hay, " +
         "consultar el stock o conseguir el id de un medicamento antes de usar otras herramientas. " +
-        "Por defecto excluye los caducados y los ocultos. Sin argumentos devuelve todos los disponibles.",
+        "Por defecto excluye los caducados y los ocultos. Sin argumentos devuelve todos los disponibles. " +
+        "Con 'texto', además de los que lo contienen, devuelve en 'sugerencias' los que podrían ser lo que se " +
+        "busca aunque estén escritos distinto (erratas, otra dosis o marca, mismo principio activo).",
       inputSchema: parametros({
         texto: texto(100)
           .optional()
           .describe(
-            "Parte del nombre comercial a buscar, sin distinguir mayúsculas (p. ej. 'ibu'). Omítelo para listar todos.",
+            "Nombre o parte del nombre a buscar, sin distinguir mayúsculas (p. ej. 'ibu' o 'ibuprofeno 600'). " +
+              "También sirve el principio activo. Omítelo para listar todos.",
           ),
         categoria: categoria().optional(),
         incluir_caducados: booleano()
@@ -78,17 +82,47 @@ export function registerMedicamentoTools(server: McpServer) {
           mostrarCaducados: args.incluir_caducados,
           mostrarOcultos: args.incluir_ocultos,
         });
-        if (medicamentos.length === 0) {
+
+        // Búsqueda aproximada para lo que el texto literal no encuentra,
+        // con los mismos filtros de categoría, caducados y ocultos.
+        let sugerencias: MedicamentoParecido[] = [];
+        if (args.texto) {
+          const hoy = hoyISO();
+          const yaEncontrados = new Set(medicamentos.map((m) => m.id));
+          sugerencias = (
+            await listParecidos(
+              { nombre: args.texto },
+              { soloActivos: !args.incluir_ocultos },
+            )
+          ).filter(
+            ({ medicamento: m }) =>
+              !yaEncontrados.has(m.id) &&
+              (!args.categoria || m.categoria === args.categoria) &&
+              (args.incluir_caducados ||
+                !m.fecha_caducidad ||
+                isoDate(m.fecha_caducidad)! >= hoy),
+          );
+        }
+
+        if (medicamentos.length === 0 && sugerencias.length === 0) {
           return ok({
             total: 0,
             medicamentos: [],
             mensaje:
-              "No hay medicamentos que coincidan. Prueba con un texto más corto o con incluir_caducados/incluir_ocultos = true.",
+              "No hay medicamentos que coincidan ni que se parezcan. Prueba con otro nombre, con el principio activo " +
+              "o con incluir_caducados/incluir_ocultos = true.",
           });
         }
         return ok({
           total: medicamentos.length,
           medicamentos: medicamentos.map(medicamentoResumen),
+          ...(sugerencias.length > 0 && {
+            sugerencias: sugerencias.map(parecidoResumen),
+            mensaje:
+              medicamentos.length === 0
+                ? "Ninguno contiene ese texto, pero estos podrían ser lo que buscas. Confírmalo con el usuario antes de usarlos."
+                : "Las 'sugerencias' no contienen el texto exacto pero podrían ser lo mismo.",
+          }),
         });
       } catch (error) {
         return handleToolError(error, "buscar medicamentos", NOT_FOUND);
