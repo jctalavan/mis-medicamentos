@@ -25,6 +25,9 @@ export function DataTable<TData, TValue>({
   columns,
   data,
 }: DataTableProps<TData, TValue>) {
+  // TanStack Table devuelve funciones que React Compiler no puede memoizar;
+  // no usamos React Compiler, así que el aviso no aplica.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,

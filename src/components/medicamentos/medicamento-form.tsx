@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,7 @@ export function MedicamentoForm({
     handleSubmit,
     setValue,
     getValues,
-    watch,
+    control,
     formState: { errors },
   } = useForm<MedicamentoFormInput, unknown, MedicamentoFormData>({
     resolver: zodResolver(medicamentoSchema),
@@ -107,8 +107,8 @@ export function MedicamentoForm({
     if (cantidadActual !== undefined) setValue("cantidad", cantidadActual);
   }, [cantidadActual, setValue]);
 
-  const categoriaValue = watch("categoria");
-  const unidadValue = watch("unidad");
+  const categoriaValue = useWatch({ control, name: "categoria" });
+  const unidadValue = useWatch({ control, name: "unidad" });
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
