@@ -229,7 +229,11 @@ export function registerCimaTools(server: McpServer) {
           .describe(
             "Id (UUID) de un medicamento del botiquín (de buscar_medicamentos). Necesita tener cn o nregistro.",
           ),
-        nregistro: numeroRegistroCima().optional(),
+        nregistro: numeroRegistroCima()
+          .optional()
+          .describe(
+            "Nº de registro de CIMA, p. ej. '51347' (lo dan consultar_cima y buscar_en_cima).",
+          ),
         codigo: texto(500)
           .min(1, { error: "El código está vacío" })
           .optional()
