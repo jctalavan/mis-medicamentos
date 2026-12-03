@@ -30,6 +30,22 @@ npm run dev                   # http://localhost:3000
 - `src/lib/mcp/` servidor MCP: herramientas (`tools/`) y esquemas Zod propios.
 - `src/lib/types.ts` esquemas Zod de validación.
 - `src/middleware.ts` autenticación de la interfaz web.
+- `tests/` tests automáticos (Vitest).
+
+## Tests
+
+```bash
+npm test               # todos (necesita Docker para los de base de datos)
+npm run test:unit      # sin base de datos: lógica, API con servicios simulados e interfaz
+npm run test:db        # servicios, API REST y servidor MCP contra PostgreSQL
+npm run test:watch     # modo observador
+```
+
+Los tests de base de datos arrancan un PostgreSQL desechable en Docker
+(contenedor `mis-medicamentos-test-db`, puerto 55433), aplican las
+migraciones y lo paran al terminar; nunca usan `DATABASE_URL`. Para usar
+otra base de datos de pruebas, define `TEST_DATABASE_URL` (se vacía en cada
+test).
 
 ## API REST
 
