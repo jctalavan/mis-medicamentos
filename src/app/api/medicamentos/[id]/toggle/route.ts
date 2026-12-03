@@ -1,46 +1,29 @@
 import { NextResponse } from "next/server";
 import { validateApiKey } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
+import { handleApiError, jsonError, readJson } from "@/lib/api-utils";
+import { setMedicamentoActivo } from "@/lib/services/medicamentos";
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type Params = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: Request, { params }: Params) {
   const authError = validateApiKey(request);
   if (authError) return authError;
 
   try {
     const { id } = await params;
-    const body = await request.json();
+    const body = (await readJson(request)) as { activo?: unknown } | null;
 
-    if (typeof body.activo !== "boolean") {
-      return NextResponse.json(
-        { error: "El campo 'activo' (boolean) es obligatorio" },
-        { status: 400 }
-      );
+    if (typeof body?.activo !== "boolean") {
+      return jsonError("El campo 'activo' (boolean) es obligatorio", 400);
     }
 
-    const medicamento = await prisma.medicamento.update({
-      where: { id },
-      data: { activo: body.activo },
-    });
-
+    const medicamento = await setMedicamentoActivo(id, body.activo);
     return NextResponse.json(medicamento);
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
-    ) {
-      return NextResponse.json(
-        { error: "Medicamento no encontrado" },
-        { status: 404 }
-      );
-    }
-    console.error("Error al cambiar estado del medicamento:", error);
-    return NextResponse.json(
-      { error: "Error al cambiar estado del medicamento" },
-      { status: 500 }
+    return handleApiError(
+      error,
+      "cambiar estado del medicamento",
+      "Medicamento no encontrado",
     );
   }
 }

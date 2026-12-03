@@ -88,7 +88,7 @@ export default function EditMedicamentoPage({
 
         {/* Historial */}
         <div className="space-y-4">
-          <Historial medicamentoId={id} />
+          <Historial medicamentoId={id} unidad={medicamento.unidad} />
         </div>
       </div>
     </div>
