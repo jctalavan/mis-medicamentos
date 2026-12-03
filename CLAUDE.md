@@ -158,7 +158,7 @@ para que las horas sean deterministas). Tres proyectos:
 
 | Proyecto | Ficheros | Qué cubre |
 |---|---|---|
-| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`). |
+| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`); `lib/cima/*` (códigos, ficha, texto) y el cliente, las rutas y las acciones de CIMA con CIMA simulada. |
 | `ui` (jsdom) | `tests/ui/*.test.tsx` | Componentes, páginas, hooks y proveedor, con las Server Actions y `next/navigation` simulados. |
 | `db` (node) | `tests/db/*.test.ts` | Servicios, API REST de extremo a extremo y servidor MCP (llamadas JSON-RPC a la ruta `/api/mcp`) contra PostgreSQL. |
 
@@ -172,7 +172,14 @@ para que las horas sean deterministas). Tres proyectos:
 - Ayudas en `tests/helpers/`: `datos.ts` (objetos de ejemplo, errores de
   Prisma), `api.ts` (peticiones a los handlers), `db.ts` (insertar datos,
   `dia(n)` relativo a hoy), `mcp.ts` (`ok()`/`error()` para llamar a una
-  herramienta), `ui.tsx` (`renderConQuery`, `fijarAhora`).
+  herramienta), `ui.tsx` (`renderConQuery`, `fijarAhora`), `cima.ts`
+  (CIMA simulada: `simularCima()` sustituye `fetch` con datos de ejemplo
+  y se comporta como la API real: 204, `{ error }` sin secciones, búsqueda
+  por subcadena sin presentaciones; `urlsPedidas()` para comprobar las
+  consultas).
+- Los tests **nunca llaman a la CIMA real**: usa `simularCima()` (y
+  `vi.unstubAllGlobals()` en `afterEach`). Si CIMA cambia de
+  comportamiento, actualiza la simulación y la sección "CIMA (AEMPS)".
 - Fechas: en `db` usa días relativos (`dia(n)`) o pasa `hoy` a los
   servicios que lo admiten; en `ui`, `fijarAhora()` (solo falsea `Date`).
   En jsdom, los `<input type="date">` se rellenan con `fireEvent.change`.
