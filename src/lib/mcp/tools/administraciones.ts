@@ -1,13 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { Medicamento } from "@/lib/types";
 import {
   createAdministracion,
   listHistorialTomas,
 } from "@/lib/services/administraciones";
-import {
-  getMedicamentoById,
-  listMismoNombre,
-} from "@/lib/services/medicamentos";
+import { getMedicamentoById, listParecidos } from "@/lib/services/medicamentos";
 import {
   booleano,
   entero,
@@ -21,19 +17,13 @@ import {
   handleToolError,
   medicamentoResumen,
   ok,
+  parecidoResumen,
   toolError,
   tomaResumen,
 } from "../results";
 
 const NOT_FOUND =
   "no existe ningún medicamento con ese id. Búscalo con buscar_medicamentos para obtener el id correcto.";
-
-/** De la caducidad más cercana a la más lejana; sin fecha, al final. */
-function porCaducidad(a: Medicamento, b: Medicamento) {
-  const fa = a.fecha_caducidad?.getTime() ?? Infinity;
-  const fb = b.fecha_caducidad?.getTime() ?? Infinity;
-  return fa - fb;
-}
 
 export function registerAdministracionTools(server: McpServer) {
   server.registerTool(
@@ -119,15 +109,15 @@ export function registerAdministracionTools(server: McpServer) {
         "Apunta que alguien se ha tomado un medicamento y, por defecto, descuenta esas unidades del stock " +
         "(nunca baja de 0). Necesita el id del medicamento (obtenlo con buscar_medicamentos). " +
         "Si no se indica fecha, se registra con la fecha y hora actuales. Devuelve el stock que queda. " +
-        "Si hay varios medicamentos activos con el mismo nombre (p. ej. dos cajas con distinta caducidad), " +
-        "NO registra nada y devuelve todos los candidatos: pregunta al usuario de cuál ha tomado y repite " +
-        "la llamada con ese medicamento_id y confirmar = true.",
+        "Si hay otros medicamentos activos que podrían ser el mismo (otra caja, el mismo escrito de otra forma, " +
+        "otra marca con el mismo principio activo…), NO registra nada y devuelve todos los candidatos: " +
+        "pregunta al usuario de cuál ha tomado y repite la llamada con ese medicamento_id y confirmar = true.",
       inputSchema: parametros({
         medicamento_id: idMedicamento(),
         confirmar: booleano()
           .default(false)
           .describe(
-            "Solo hace falta cuando hay varios medicamentos con el mismo nombre: true para confirmar que el " +
+            "Solo hace falta cuando registrar_toma ha devuelto candidatos parecidos: true para confirmar que el " +
               "usuario ha elegido este medicamento_id. Ponlo a true solo después de preguntarle.",
           ),
         cantidad: entero(1, 1000)
@@ -161,25 +151,23 @@ export function registerAdministracionTools(server: McpServer) {
         const medicamento = await getMedicamentoById(args.medicamento_id);
         if (!medicamento) return toolError(NOT_FOUND);
 
-        // Con varias cajas del mismo medicamento, descontar de la equivocada
-        // deja mal el stock de las dos: se pide confirmación explícita.
+        // Con varios medicamentos que podrían ser el mismo, descontar del
+        // equivocado deja mal el stock de los dos: se pide confirmación.
         if (!args.confirmar) {
-          const otros = await listMismoNombre(medicamento.nombre, {
+          const parecidos = await listParecidos(medicamento, {
             excluirId: medicamento.id,
             soloActivos: true,
           });
-          if (otros.length > 0) {
-            const candidatos = [medicamento, ...otros]
-              .sort(porCaducidad)
-              .map((m) => ({
-                ...medicamentoResumen(m),
-                ...(m.id === medicamento.id && { elegido: true }),
-              }));
+          if (parecidos.length > 0) {
+            const candidatos = [
+              { ...medicamentoResumen(medicamento), elegido: true },
+              ...parecidos.map(parecidoResumen),
+            ];
             return toolError(
-              `NO se ha registrado la toma. Hay ${candidatos.length} medicamentos llamados "${medicamento.nombre}" ` +
-                "(lista abajo, de la caducidad más cercana a la más lejana). Pregunta al usuario de cuál ha tomado " +
-                "(por ejemplo, por la fecha de caducidad o el stock) y vuelve a llamar a registrar_toma con su " +
-                "medicamento_id y confirmar = true.\n" +
+              `NO se ha registrado la toma. Además del elegido ("${medicamento.nombre}") hay ` +
+                `${parecidos.length} medicamento(s) que podrían ser el mismo ('probable') o uno muy similar ('posible'); ` +
+                "lista abajo. Pregunta al usuario de cuál ha tomado (por ejemplo, por el nombre, la dosis, la " +
+                "caducidad o el stock) y vuelve a llamar a registrar_toma con su medicamento_id y confirmar = true.\n" +
                 JSON.stringify({ candidatos }),
             );
           }

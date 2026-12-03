@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { formatISO } from "date-fns";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Administracion, Medicamento } from "@/lib/types";
+import type { MedicamentoParecido } from "@/lib/services/medicamentos";
 
 // Resultados de las herramientas MCP: JSON compacto y sin campos internos,
 // para no gastar contexto de modelos pequeños.
@@ -50,6 +51,15 @@ export function medicamentoResumen(m: Medicamento) {
     stock: m.cantidad,
     unidad: m.unidad,
     activo: m.activo,
+  };
+}
+
+/** Un medicamento que podría ser el mismo que otro, con el porqué. */
+export function parecidoResumen(p: MedicamentoParecido) {
+  return {
+    ...medicamentoResumen(p.medicamento),
+    parecido: p.nivel,
+    motivo: p.motivo,
   };
 }
 

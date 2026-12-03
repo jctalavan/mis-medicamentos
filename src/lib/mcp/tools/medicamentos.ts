@@ -6,7 +6,7 @@ import {
   hoyISO,
   listCaducadosConStock,
   listMedicamentos,
-  listMismoNombre,
+  listParecidos,
   listProximosACaducar,
   patchMedicamento,
   retirarCaducados,
@@ -29,6 +29,7 @@ import {
   isoDate,
   medicamentoDetalle,
   medicamentoResumen,
+  parecidoResumen,
   ok,
   toolError,
   tomaResumen,
@@ -102,8 +103,8 @@ export function registerMedicamentoTools(server: McpServer) {
       description:
         "Devuelve la ficha completa de un medicamento (dosis, indicaciones, notas, stock, caducidad), " +
         "todo su historial de tomas (de la más reciente a la más antigua) y, si los hay, " +
-        "los demás medicamentos con el mismo nombre (p. ej. otra caja con distinta caducidad). " +
-        "Necesita el id, que se obtiene con buscar_medicamentos.",
+        "otros medicamentos que podrían ser el mismo (otra caja, el mismo con la dosis o la marca en el nombre, " +
+        "un genérico con el mismo principio activo…). Necesita el id, que se obtiene con buscar_medicamentos.",
       inputSchema: parametros({ id: idMedicamento() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -111,17 +112,19 @@ export function registerMedicamentoTools(server: McpServer) {
       try {
         const medicamento = await getMedicamentoById(id);
         if (!medicamento) return toolError(NOT_FOUND);
-        const [tomas, mismoNombre] = await Promise.all([
+        const [tomas, parecidos] = await Promise.all([
           listAdministraciones(id),
-          listMismoNombre(medicamento.nombre, { excluirId: id }),
+          listParecidos(medicamento, { excluirId: id }),
         ]);
         return ok({
           ...medicamentoDetalle(medicamento),
           total_tomas: tomas.length,
           tomas: tomas.map(tomaResumen),
-          ...(mismoNombre.length > 0 && {
-            otros_con_mismo_nombre: mismoNombre.map(medicamentoResumen),
-            aviso: `Hay ${mismoNombre.length} medicamento(s) más con el mismo nombre. Al registrar tomas o cambiar el stock, asegúrate de usar el id correcto.`,
+          ...(parecidos.length > 0 && {
+            otros_parecidos: parecidos.map(parecidoResumen),
+            aviso:
+              `Hay ${parecidos.length} medicamento(s) más que podrían ser el mismo ('probable') o uno muy similar ('posible'). ` +
+              "Al registrar tomas o cambiar el stock, asegúrate de usar el id correcto.",
           }),
         });
       } catch (error) {
@@ -267,7 +270,7 @@ export function registerMedicamentoTools(server: McpServer) {
       description:
         "Añade un medicamento nuevo al botiquín. Solo 'nombre' es obligatorio. " +
         "Antes de crear, comprueba con buscar_medicamentos que no exista ya: si existe, usa actualizar_medicamento. " +
-        "Devuelve la ficha creada con su id.",
+        "Devuelve la ficha creada con su id y, si ya había medicamentos parecidos (aunque estén escritos distinto), un aviso con todos ellos.",
       inputSchema: parametros({
         nombre: texto(200)
           .min(1, "El nombre es obligatorio")
@@ -306,9 +309,9 @@ export function registerMedicamentoTools(server: McpServer) {
     },
     async (args) => {
       try {
-        // Aviso (no bloqueo) si ya hay alguno con el mismo nombre: puede ser
-        // otra caja legítima o un duplicado por un reintento del modelo.
-        const mismoNombre = await listMismoNombre(args.nombre);
+        // Aviso (no bloqueo) si ya hay alguno parecido: puede ser otra caja
+        // legítima, el mismo escrito de otra forma o un reintento del modelo.
+        const parecidos = await listParecidos(args);
 
         const medicamento = await createMedicamento({
           nombre: args.nombre,
@@ -324,11 +327,12 @@ export function registerMedicamentoTools(server: McpServer) {
 
         return ok({
           creado: medicamentoDetalle(medicamento),
-          ...(mismoNombre.length > 0 && {
-            ya_existian_con_mismo_nombre: mismoNombre.map(medicamentoResumen),
+          ...(parecidos.length > 0 && {
+            ya_existian_parecidos: parecidos.map(parecidoResumen),
             aviso:
-              `Ya existían ${mismoNombre.length} medicamento(s) con el mismo nombre (listados arriba). ` +
-              "Si es otra caja distinta, está bien. Si era el mismo, el nuevo sobra: ocúltalo con actualizar_medicamento (activo = false).",
+              `Ya existían ${parecidos.length} medicamento(s) parecido(s) (listados arriba). Coméntaselo al usuario: ` +
+              "si es otra caja distinta, está bien; si era el mismo, el nuevo sobra y se puede ocultar con " +
+              "actualizar_medicamento (activo = false), o sumar su stock al existente.",
           }),
         });
       } catch (error) {

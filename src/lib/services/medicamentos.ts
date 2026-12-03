@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { format } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import { analizar, comparar, type Parecido } from "@/lib/similitud";
 import type {
+  Medicamento,
   MedicamentoFilters,
   MedicamentoFormData,
   MedicamentoPatchData,
@@ -149,26 +151,48 @@ export function retirarCaducados(ids?: string[], hoy: string = hoyISO()) {
   });
 }
 
+export interface MedicamentoParecido extends Parecido {
+  medicamento: Medicamento;
+}
+
 /**
- * Medicamentos con exactamente el mismo nombre (sin distinguir mayúsculas),
- * p. ej. dos cajas del mismo medicamento con distinta caducidad. Ordenados
- * de la caducidad más cercana a la más lejana (los sin fecha, al final).
+ * Medicamentos que podrían ser el mismo que `ref` aunque estén escritos
+ * distinto (erratas, dosis o envase en el nombre, marca frente a principio
+ * activo…; ver src/lib/similitud.ts). Primero los "probable", y dentro de
+ * cada nivel de la caducidad más cercana a la más lejana (sin fecha, al
+ * final).
+ *
+ * Carga todos los medicamentos y los compara en memoria: en un botiquín
+ * doméstico son pocos.
  */
-export function listMismoNombre(
-  nombre: string,
+export async function listParecidos(
+  ref: { nombre: string; principio_activo?: string | null },
   opciones: { excluirId?: string; soloActivos?: boolean } = {},
-) {
-  return prisma.medicamento.findMany({
+): Promise<MedicamentoParecido[]> {
+  const todos = await prisma.medicamento.findMany({
     where: {
-      nombre: { equals: nombre.trim(), mode: "insensitive" },
       ...(opciones.excluirId && { id: { not: opciones.excluirId } }),
       ...(opciones.soloActivos && { activo: true }),
     },
-    orderBy: [
-      { fecha_caducidad: { sort: "asc", nulls: "last" } },
-      { created_at: "asc" },
-    ],
   });
+
+  const base = analizar(ref.nombre, ref.principio_activo);
+  const parecidos: MedicamentoParecido[] = [];
+  for (const medicamento of todos) {
+    const p = comparar(
+      base,
+      analizar(medicamento.nombre, medicamento.principio_activo),
+    );
+    if (p) parecidos.push({ medicamento, ...p });
+  }
+
+  const caducidad = (m: Medicamento) =>
+    m.fecha_caducidad?.getTime() ?? Infinity;
+  return parecidos.sort(
+    (a, b) =>
+      Number(a.nivel === "posible") - Number(b.nivel === "posible") ||
+      caducidad(a.medicamento) - caducidad(b.medicamento),
+  );
 }
 
 export function getMedicamentoById(id: string) {
