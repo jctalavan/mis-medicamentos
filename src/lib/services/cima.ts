@@ -141,9 +141,25 @@ export async function buscarEnCima(
   texto: string,
   opciones: { soloComercializados?: boolean; limite?: number } = {},
 ): Promise<BusquedaCima> {
-  const palabras = normalizar(texto).split(/\s+/).filter(Boolean);
+  const palabras = normalizar(texto)
+    .replace(/(\d)([a-z])/g, "$1 $2") // "600mg" -> "600 mg"
+    .split(/\s+/)
+    .filter(Boolean);
   if (palabras.length === 0) return { total: 0, resultados: [] };
-  const principal = [...palabras].sort((a, b) => b.length - a.length)[0];
+  // A CIMA se le pide la palabra más larga, mejor si no es un número.
+  const principal = [...palabras].sort(
+    (a, b) =>
+      Number(/^[\d.,]+$/.test(a)) - Number(/^[\d.,]+$/.test(b)) ||
+      b.length - a.length,
+  )[0];
+  // Los números cuentan enteros: "dalsy 20" no encuentra "DALSY 200".
+  const patrones = palabras.map((p) =>
+    /^[\d.,]+$/.test(p)
+      ? new RegExp(`(?<![\\d.,])${p.replace(/[.,]/g, "[.,]")}(?![\\d])`)
+      : new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+  const contieneTodas = (texto: string) =>
+    patrones.every((patron) => patron.test(normalizar(texto)));
   const filtros: Record<string, string> = opciones.soloComercializados
     ? { comerc: "1" }
     : {};
@@ -153,20 +169,18 @@ export async function buscarEnCima(
     nombre: principal,
     ...filtros,
   });
-  let encontrados = (pagina?.resultados ?? []).filter((m) => {
-    const nombre = normalizar(m.nombre);
-    return palabras.every((p) => nombre.includes(p));
-  });
+  let encontrados = (pagina?.resultados ?? []).filter((m) =>
+    contieneTodas(m.nombre),
+  );
 
   if (encontrados.length === 0) {
     pagina = await get<Pagina>("/medicamentos", {
       practiv1: principal,
       ...filtros,
     });
-    encontrados = (pagina?.resultados ?? []).filter((m) => {
-      const nombre = normalizar(`${m.nombre} ${m.pactivos ?? ""}`);
-      return palabras.every((p) => nombre.includes(p));
-    });
+    encontrados = (pagina?.resultados ?? []).filter((m) =>
+      contieneTodas(`${m.nombre} ${m.pactivos ?? ""}`),
+    );
   }
 
   // Primero los comercializados y, dentro, por nombre.
