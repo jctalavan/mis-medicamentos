@@ -117,11 +117,11 @@ actualice el botiquín.
 
 | Herramienta | Qué hace |
 |---|---|
-| `buscar_medicamentos` | Lista medicamentos por parte del nombre y/o categoría. Por defecto sin caducados ni ocultos. Sirve para obtener el `id` que piden las demás. |
-| `ver_medicamento` | Ficha completa de un medicamento, todo su historial de tomas y los demás medicamentos con el mismo nombre. |
-| `crear_medicamento` | Crea un medicamento (`nombre` obligatorio). Si ya hay otros con el mismo nombre, los lista todos en un aviso. |
+| `buscar_medicamentos` | Lista medicamentos por parte del nombre y/o categoría. Por defecto sin caducados ni ocultos. Con `texto`, añade `sugerencias` aproximadas (ver abajo). Sirve para obtener el `id` que piden las demás. |
+| `ver_medicamento` | Ficha completa de un medicamento, todo su historial de tomas y los demás medicamentos parecidos. |
+| `crear_medicamento` | Crea un medicamento (`nombre` obligatorio). Si ya hay otros parecidos, los lista todos en un aviso. |
 | `actualizar_medicamento` | Actualización parcial, como el `PATCH`: solo cambia lo enviado, `null` borra, `activo: false` oculta. |
-| `registrar_toma` | Apunta una toma (fecha por defecto: ahora) y descuenta stock. Devuelve el stock restante. Pide confirmación si hay varios con el mismo nombre (ver abajo). |
+| `registrar_toma` | Apunta una toma (fecha por defecto: ahora) y descuenta stock. Devuelve el stock restante. Pide confirmación si hay otros parecidos (ver abajo). |
 | `historial_tomas` | Tomas de un medicamento o de todos, con `desde`/`hasta` (AAAA-MM-DD) y `limite`. |
 | `proximos_a_caducar` | Los que caducan en los próximos `dias` (30 por defecto), con `dias_restantes`. No incluye los ya caducados. |
 | `retirar_caducados` | Caducados que aún tienen stock: los lista y, con `confirmar: true`, pone su stock a 0 y los oculta (ver abajo). |
@@ -129,13 +129,40 @@ actualice el botiquín.
 No hay herramientas de borrado: para retirar un medicamento se oculta
 (`activo: false`); borrar sigue siendo posible desde la web o la API REST.
 
-**Medicamentos con el mismo nombre.** Es normal tener dos cajas del mismo
-medicamento con distinta caducidad. Para no descontar de la equivocada,
-`registrar_toma` no registra nada si hay otros medicamentos *activos* con
-el mismo nombre (sin distinguir mayúsculas): devuelve todos los
-candidatos, de la caducidad más cercana a la más lejana, y el modelo debe
-preguntar al usuario y repetir la llamada con el `medicamento_id` elegido
-y `confirmar: true`.
+**Medicamentos parecidos.** Es normal tener dos cajas del mismo
+medicamento, o el mismo apuntado de formas distintas ("Ibuprofeno 600",
+"ibuprufeno cinfa 600 mg 20 comprimidos", "Espidifen" con principio activo
+ibuprofeno). `src/lib/similitud.ts` compara los nombres:
+
+- **Qué ignora:** mayúsculas, tildes, el tamaño del envase ("20
+  comprimidos", "x20"), la forma de presentación y los laboratorios de
+  genéricos (Cinfa, Normon, EFG…).
+- **Erratas:** las tolera palabra a palabra.
+- **Dosis:** la entiende ("1 g" = "1000 mg").
+- **Principio activo:** también lo compara.
+
+Resultado:
+
+- **probable:** el nombre coincide y la dosis no se contradice.
+- **posible:** el nombre coincide pero con distinta dosis ("Ibuprofeno 400"
+  frente a "Ibuprofeno 600"), o solo coincide el principio activo (marca
+  frente a genérico).
+- Marca distinta y dosis distinta no cuenta como parecido. Tampoco
+  variantes como "Vitamina C"/"Vitamina D" o "Frenadol Complex"/"Frenadol
+  Junior".
+
+Para no descontar del medicamento equivocado, `registrar_toma` no registra
+nada si hay otros medicamentos *activos* parecidos. Devuelve el elegido y
+los candidatos, con su nivel y el motivo. El modelo debe preguntar al
+usuario y repetir la llamada con el `medicamento_id` elegido y
+`confirmar: true`. `crear_medicamento` y `ver_medicamento` avisan de los
+parecidos.
+
+`buscar_medicamentos` usa la misma comparación para las `sugerencias`. Ahí
+aparecen los que no contienen el texto literal pero podrían ser lo
+buscado: "ibuprufeno", "paracetamol 1000" para "Paracetamol 1g",
+"ibuprofeno" para "Espidifen". La búsqueda de la web y de la API REST no
+cambia.
 
 **Retirar caducados.** `retirar_caducados` funciona en dos pasos. Sin
 `confirmar` solo lista los caducados con stock (ocultos o no) y no cambia
