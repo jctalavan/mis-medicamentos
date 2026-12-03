@@ -7,6 +7,7 @@ import {
   type ResultadoBusquedaCima,
 } from "@/lib/cima/ficha";
 import { htmlATexto } from "@/lib/cima/texto";
+import { listParecidos } from "@/lib/services/medicamentos";
 
 // Cliente de CIMA, la API REST pública de la AEMPS con la información
 // oficial de los medicamentos autorizados en España. No necesita clave.
@@ -274,4 +275,44 @@ export async function leerSeccion(
     .trim();
   const principal = partes.find((p) => p.seccion === seccion) ?? partes[0];
   return { seccion, titulo: principal.titulo, texto };
+}
+
+// ─── Relación con el botiquín ──────────────────────────────────
+
+/**
+ * Medicamentos activos del botiquín que son o podrían ser el de la ficha:
+ * mismo C.N., mismo nº de registro o nombre/principio activo parecidos.
+ */
+export function listEnBotiquin(ficha: FichaCima) {
+  return listParecidos(
+    {
+      nombre: ficha.sugerencia.nombre,
+      principio_activo: ficha.sugerencia.principio_activo,
+      cn: ficha.presentacion?.cn ?? null,
+      nregistro: ficha.nregistro,
+    },
+    { soloActivos: true },
+  );
+}
+
+/**
+ * Nº de registro de un medicamento a partir de lo que se tenga: el propio
+ * nº, un código de la caja o un medicamento del botiquín.
+ */
+export async function resolverNregistro(ref: {
+  nregistro?: string | null;
+  codigo?: string | null;
+  medicamento?: { cn: string | null; nregistro: string | null } | null;
+}): Promise<string> {
+  if (ref.nregistro) return ref.nregistro;
+  if (ref.codigo) return (await consultarCodigo(ref.codigo)).ficha.nregistro;
+  if (ref.medicamento?.nregistro) return ref.medicamento.nregistro;
+  if (ref.medicamento?.cn) {
+    return (await consultarCodigo(ref.medicamento.cn)).ficha.nregistro;
+  }
+  throw new CimaError(
+    "codigo_invalido",
+    "Este medicamento del botiquín no tiene C.N. ni nº de registro de CIMA. " +
+      "Añádeselo (está en la caja) o busca el medicamento en CIMA por su nombre.",
+  );
 }

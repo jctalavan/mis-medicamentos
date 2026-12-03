@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { CimaError, type TipoErrorCima } from "@/lib/services/cima";
 
 /** Respuesta JSON de error homogénea para la API. */
 export function jsonError(message: string, status: number, extra?: object) {
@@ -23,9 +24,17 @@ export async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
+/** Errores de CIMA → código HTTP. 502: CIMA no responde o falla. */
+const ESTADO_CIMA: Record<TipoErrorCima, number> = {
+  codigo_invalido: 400,
+  no_encontrado: 404,
+  sin_documento: 404,
+  no_disponible: 502,
+};
+
 /**
- * Traduce errores conocidos de Prisma a respuestas HTTP y registra el resto
- * como 500.
+ * Traduce errores conocidos de Prisma y de CIMA a respuestas HTTP y
+ * registra el resto como 500.
  *
  * - P2025: el registro a modificar/borrar no existe -> 404.
  * - P2003: falla una clave foránea (p. ej. una toma de un medicamento que
@@ -38,6 +47,9 @@ export function handleApiError(
   context: string,
   notFoundMessage = "Recurso no encontrado",
 ) {
+  if (error instanceof CimaError) {
+    return jsonError(error.message, ESTADO_CIMA[error.tipo]);
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     switch (error.code) {
       case "P2025":
