@@ -306,6 +306,7 @@ export function registerMedicamentoTools(server: McpServer) {
       description:
         "Añade un medicamento nuevo al botiquín. Solo 'nombre' es obligatorio. " +
         "Antes de crear, comprueba con buscar_medicamentos que no exista ya: si existe, usa actualizar_medicamento. " +
+        "Si tienes el código de la caja, llama antes a consultar_cima y usa sus datos_para_crear. " +
         "Devuelve la ficha creada con su id y, si ya había medicamentos parecidos (aunque estén escritos distinto), un aviso con todos ellos.",
       inputSchema: parametros({
         nombre: texto(200)
