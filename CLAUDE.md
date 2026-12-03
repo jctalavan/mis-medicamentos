@@ -20,11 +20,27 @@ temprana. Tres formas de acceso a los mismos datos:
 
 ## Stack
 
-Next.js 15 (App Router) · React 19 · Prisma 7 con `@prisma/adapter-pg` ·
+Next.js 16 (App Router, Turbopack) · React 19 · Prisma 7 con `@prisma/adapter-pg` ·
 PostgreSQL 16 (docker-compose) · zod 4 · react-hook-form +
 `@hookform/resolvers` 5 · TanStack Query/Table · Tailwind 4 · componentes
 estilo shadcn en `src/components/ui` · SDK v2 de MCP
 (`@modelcontextprotocol/server`) · date-fns.
+
+Next 16 cambia cosas que el conocimiento previo de Next puede dar por
+supuestas; su documentación viene en `node_modules/next/dist/docs/`:
+
+- `src/proxy.ts` (antes `middleware.ts`, función `proxy`) corre siempre en
+  el runtime de Node.
+- No existe `next lint`: ESLint con configuración plana nativa de
+  `eslint-config-next` (`eslint.config.mjs`), `npm run lint` = `eslint src tests`.
+- Turbopack es el empaquetador por defecto en `next dev` y `next build`.
+- `next.config.mjs` desactiva el `AGENTS.md` que genera `next dev`
+  (`agentRules: false`, `experimental.agentUpgrade: false`): las
+  convenciones están aquí.
+- Las reglas de React de `eslint-config-next` 16 avisan de librerías que
+  React Compiler no puede memoizar: usa `useWatch` en lugar de `watch()` de
+  react-hook-form; `useReactTable` lleva un `eslint-disable` justificado
+  (no usamos React Compiler).
 
 ## Idioma
 
@@ -49,7 +65,7 @@ src/
   lib/types.ts       esquemas zod de la app + z.config(z.locales.es())
   lib/api-auth.ts    validateApiKey (X-API-Key o Authorization: Bearer)
   lib/api-utils.ts   jsonError, validationError, handleApiError (Prisma→HTTP)
-  middleware.ts      Basic Auth de la web (excluye /api)
+  proxy.ts           Basic Auth de la web (excluye /api)
 prisma/              schema y migraciones
 tests/               Vitest (ver "Tests")
 ```
@@ -161,7 +177,7 @@ para que las horas sean deterministas). Tres proyectos:
 
 | Proyecto | Ficheros | Qué cubre |
 |---|---|---|
-| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `middleware`, Server Actions y rutas REST con los servicios simulados (`vi.mock`); `lib/cima/*` (códigos, ficha, texto) y el cliente, las rutas y las acciones de CIMA con CIMA simulada. |
+| `unit` (node) | `tests/unit/*.test.ts` | `similitud`, esquemas de `types.ts` y `mcp/schemas.ts`, `mcp/results.ts`, `api-auth`, `api-utils`, `proxy`, Server Actions y rutas REST con los servicios simulados (`vi.mock`); `lib/cima/*` (códigos, ficha, texto) y el cliente, las rutas y las acciones de CIMA con CIMA simulada. |
 | `ui` (jsdom) | `tests/ui/*.test.tsx` | Componentes, páginas, hooks y proveedor, con las Server Actions y `next/navigation` simulados. |
 | `db` (node) | `tests/db/*.test.ts` | Servicios, API REST de extremo a extremo y servidor MCP (llamadas JSON-RPC a la ruta `/api/mcp`) contra PostgreSQL. |
 
@@ -200,7 +216,7 @@ Antes de cada commit:
 ```bash
 npm test                  # o test:unit si no hay Docker
 npx tsc --noEmit
-npx eslint src tests      # "npm run lint" usa next lint
+npx eslint src tests      # = npm run lint
 npx prettier@3 --write <ficheros nuevos o tocados>   # no hay config; no reformatees ficheros ajenos al cambio
 npx next build            # antes de integrar en main
 ```
@@ -235,13 +251,12 @@ Para el protocolo 2026-07-28 usa el cliente oficial
 - `prisma`, `@prisma/client` y `@prisma/adapter-pg` van **siempre en la
   misma versión** (`npm audit fix` puede subir solo el CLI); después,
   `npx prisma generate`.
-- `overrides` en `package.json`, porque las dependencias fijan una versión
-  exacta vulnerable: `postcss` dentro de `next` 15 (fija 8.4.31) y
-  `effect` dentro de `@prisma/config` (fija 3.20.0). Se fuerzan versiones
-  corregidas de la misma serie. Al actualizar Next o Prisma, comprueba con
-  `npm ls postcss effect` si siguen haciendo falta y quítalos si no.
+- `overrides` en `package.json`: `effect` dentro de `@prisma/config`, que
+  fija la 3.20.0 (vulnerable); se fuerza una versión corregida de la misma
+  serie. Al actualizar Prisma, comprueba con `npm ls effect` si sigue
+  haciendo falta y quítalo si no. (El de `postcss` en Next 15 se quitó al
+  pasar a Next 16, que ya trae una versión corregida.)
 
 ## Pendiente
 
-- Pasar a Next 16 (versión mayor): permitiría quitar el `override` de
-  `postcss` (ver "Dependencias"). Solo si el usuario lo pide.
+- Nada por ahora.
