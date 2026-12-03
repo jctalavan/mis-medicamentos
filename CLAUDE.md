@@ -56,6 +56,9 @@ tests/               Vitest (ver "Tests")
 
 - Lógica nueva de datos → `src/lib/services/`; las rutas, acciones y
   herramientas solo validan, llaman al servicio y formatean.
+- Tailwind 4: en los valores arbitrarios los espacios se escriben con `_`,
+  no con comas (`lg:grid-cols-[minmax(0,1fr)_400px]`); una clase mal
+  escrita no da error, simplemente no se genera.
 - API REST: errores `{ error, details? }` con 400/401/404/500. PATCH es
   parcial y estricto; PUT reemplaza.
 - `fecha_caducidad` es una columna DATE: Prisma la maneja como medianoche
@@ -226,10 +229,6 @@ Para el protocolo 2026-07-28 usa el cliente oficial
 
 ## Pendiente
 
-- La rejilla de la ficha de medicamento (`lg:grid-cols-[1fr,400px]` en
-  `app/medicamentos/[id]/page.tsx`) no se aplica en Tailwind 4 (pide
-  `[1fr_400px]`): la ficha, el historial y la tarjeta de CIMA salen en
-  una columna. Preexistente; corregir si el usuario lo quiere.
 - `npm audit` marca vulnerabilidades en dependencias de Next y Prisma
   (no introducidas por el trabajo del MCP); revisar al actualizar.
 - Ramas remotas antiguas con nombre autogenerado (`ccr-…`,
